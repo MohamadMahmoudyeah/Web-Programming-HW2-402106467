@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
   HashRouter,
   Link,
@@ -7,13 +7,16 @@ import {
   Outlet,
   Route,
   Routes,
-  useParams,
+  useNavigate,
 } from 'react-router-dom'
 import { loadSnapshot, saveSnapshot } from '../data/snapshot'
 import type { LoadIssue, Snapshot } from '../data/snapshot'
 import type { Library } from '../domain/library'
-import { AllCardsPage, DeckCardsPage, DecksPage, MissingDeckPage } from '../features/decks/DeckPages'
+import { applyStudyAction, reconcileStudy } from '../domain/study'
+import type { StudyAction, StudyResult } from '../domain/study'
+import { AllCardsPage, DeckCardsPage, DecksPage } from '../features/decks/DeckPages'
 import SettingsPage from '../features/settings/SettingsPage'
+import StudyPage from '../features/study/StudyPage'
 
 const storageMessages: Record<LoadIssue, string> = {
   'invalid-json': 'دادهٔ ذخیره‌شده ناقص یا خراب است. برنامه با فهرست خالی باز شد.',
@@ -22,7 +25,7 @@ const storageMessages: Record<LoadIssue, string> = {
   unavailable: 'خواندن داده‌های ذخیره‌شده ممکن نیست. پس از رفع مشکل دسترسی، صفحه را دوباره بارگذاری کنید.',
 }
 
-function Layout({ issue }: { issue?: LoadIssue }) {
+function Layout({ issue, activeDeckId }: { issue?: LoadIssue; activeDeckId?: string }) {
   return (
     <>
       <header className="site-header">
@@ -32,6 +35,7 @@ function Layout({ issue }: { issue?: LoadIssue }) {
             <NavLink to="/decks">مجموعه‌ها</NavLink>
             <NavLink to="/cards">همهٔ کارت‌ها</NavLink>
             <NavLink to="/settings">تنظیمات</NavLink>
+            {activeDeckId && <NavLink to={`/decks/${encodeURIComponent(activeDeckId)}/study`}>ادامهٔ مطالعه</NavLink>}
           </nav>
         </div>
       </header>
@@ -48,18 +52,6 @@ function Layout({ issue }: { issue?: LoadIssue }) {
   )
 }
 
-function StudyPage({ decks }: Pick<Library, 'decks'>) {
-  const { deckId } = useParams()
-  if (!decks.some(({ id }) => id === deckId)) return <MissingDeckPage />
-
-  return (
-    <>
-      <h1>جلسهٔ مطالعه</h1>
-      <Link to=".." relative="path">بازگشت به کارت‌های مجموعه</Link>
-    </>
-  )
-}
-
 function NotFoundPage() {
   return (
     <>
@@ -69,45 +61,94 @@ function NotFoundPage() {
   )
 }
 
-export default function App() {
-  const [{ snapshot, issue }, setState] = useState(loadSnapshot)
+function AppRoutes() {
+  const [state, setState] = useState(loadSnapshot)
+  const latestState = useRef(state)
+  const [result, setResult] = useState<StudyResult>()
+  const navigate = useNavigate()
+  const { snapshot, issue } = state
 
   function commitSnapshot(next: Snapshot): string | undefined {
-    if (issue === 'unavailable') {
+    if (latestState.current.issue === 'unavailable') {
       return 'تغییر ذخیره نشد. پس از رفع مشکل دسترسی، صفحه را دوباره بارگذاری کنید.'
     }
 
     if (!saveSnapshot(next)) {
       return 'تغییر ذخیره نشد. داده‌های قبلی حفظ شدند. دوباره تلاش کنید.'
     }
-    setState({ snapshot: next })
+    const saved = { snapshot: next }
+    latestState.current = saved
+    setState(saved)
   }
 
-  function commitLibrary({ decks, cards }: Library): string | undefined {
-    return commitSnapshot({ ...snapshot, decks, cards })
+  function commitLibrary(library: Library): string | undefined {
+    const current = latestState.current.snapshot
+    if (current.decks !== snapshot.decks || current.cards !== snapshot.cards) {
+      return 'داده‌ها تغییر کرده‌اند. دوباره تلاش کنید.'
+    }
+
+    const { decks, cards } = library
+    const { activeSession, result: completed } = reconcileStudy(library, current.activeSession, Date.now())
+    const error = commitSnapshot({ ...current, decks, cards, activeSession })
+    if (error) return error
+
+    if (completed) {
+      setResult(completed)
+      navigate(`/decks/${encodeURIComponent(completed.deckId)}/study`)
+    } else if (result && !library.decks.some(({ id }) => id === result.deckId)) {
+      setResult(undefined)
+    }
+  }
+
+  function onStudyAction(action: StudyAction): string | undefined {
+    const current = latestState.current.snapshot
+    const update = applyStudyAction(current, current.activeSession, current.settings.intervalUnit, action, Date.now())
+    if (!update) return
+
+    const { cards, activeSession, result: completed } = update
+    const error = commitSnapshot({ ...current, cards, activeSession })
+    if (error) return error
+
+    if (completed || action.type === 'start') setResult(completed)
   }
 
   return (
+    <Routes>
+      <Route element={<Layout issue={issue} activeDeckId={snapshot.activeSession?.deckId} />}>
+        <Route index element={<Navigate replace to="/decks" />} />
+        <Route path="decks" element={<DecksPage library={snapshot} onChange={commitLibrary} />} />
+        <Route path="decks/:deckId" element={<DeckCardsPage library={snapshot} onChange={commitLibrary} />} />
+        <Route
+          path="decks/:deckId/study"
+          element={
+            <StudyPage
+              library={snapshot}
+              activeSession={snapshot.activeSession}
+              result={result}
+              onAction={onStudyAction}
+            />
+          }
+        />
+        <Route path="cards" element={<AllCardsPage library={snapshot} onChange={commitLibrary} />} />
+        <Route
+          path="settings"
+          element={
+            <SettingsPage
+              settings={snapshot.settings}
+              onChange={(settings) => commitSnapshot({ ...latestState.current.snapshot, settings })}
+            />
+          }
+        />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
     <HashRouter>
-      <Routes>
-        <Route element={<Layout issue={issue} />}>
-          <Route index element={<Navigate replace to="/decks" />} />
-          <Route path="decks" element={<DecksPage library={snapshot} onChange={commitLibrary} />} />
-          <Route path="decks/:deckId" element={<DeckCardsPage library={snapshot} onChange={commitLibrary} />} />
-          <Route path="decks/:deckId/study" element={<StudyPage decks={snapshot.decks} />} />
-          <Route path="cards" element={<AllCardsPage library={snapshot} onChange={commitLibrary} />} />
-          <Route
-            path="settings"
-            element={
-              <SettingsPage
-                settings={snapshot.settings}
-                onChange={(settings) => commitSnapshot({ ...snapshot, settings })}
-              />
-            }
-          />
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
+      <AppRoutes />
     </HashRouter>
   )
 }

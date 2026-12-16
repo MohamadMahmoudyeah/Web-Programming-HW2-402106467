@@ -1,5 +1,5 @@
 import type { Library } from '../domain/library'
-import type { Box, Card, Deck, Settings } from '../domain/models'
+import type { Box, Card, Deck, Settings, StudySession } from '../domain/models'
 
 export const snapshotKey = 'leitner:v1'
 const schemaVersion = 1
@@ -7,6 +7,7 @@ const schemaVersion = 1
 export type Snapshot = Library & {
   schemaVersion: typeof schemaVersion
   settings: Settings
+  activeSession?: StudySession
 }
 
 export type LoadIssue = 'invalid-json' | 'unknown-version' | 'partial' | 'unavailable'
@@ -35,6 +36,14 @@ function isBox(value: unknown): value is Box {
   return value === 1 || value === 2 || value === 3 || value === 4 || value === 5
 }
 
+function isNonnegativeInteger(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function isTimestamp(value: unknown): value is number {
+  return isNonnegativeInteger(value) && value <= 8.64e15
+}
+
 function readDeck(value: unknown): Deck | undefined {
   if (!isRecord(value) || !isText(value.id) || !isText(value.name)) return
 
@@ -46,7 +55,7 @@ function readCard(value: unknown): Card | undefined {
 
   const { id, deckId, question, answer, box, dueAt } = value
   if (!isText(id) || !isText(deckId) || !isText(question) || !isText(answer) || !isBox(box)) return
-  if (typeof dueAt !== 'number' || !Number.isSafeInteger(dueAt) || dueAt < 0 || dueAt > 8.64e15) return
+  if (!isTimestamp(dueAt)) return
 
   return { id, deckId, question: question.trim(), answer: answer.trim(), box, dueAt }
 }
@@ -56,6 +65,32 @@ function readSettings(value: unknown): Settings | undefined {
 
   const { intervalUnit } = value
   if (intervalUnit === 'days' || intervalUnit === 'minutes') return { intervalUnit }
+}
+
+function readStudySession(
+  value: unknown,
+  deckIds: ReadonlySet<string>,
+  cards: readonly Card[],
+): StudySession | undefined {
+  if (!isRecord(value)) return
+
+  const { deckId, currentIndex, correctCount, wrongCount, changedBoxCount, startedAt, phase } = value
+  const cardIds = asList(value.cardIds)
+  if (!isText(deckId) || !deckIds.has(deckId) || !cardIds?.every(isText)) return
+  if (!isNonnegativeInteger(correctCount) || !isNonnegativeInteger(wrongCount)) return
+  if (!isNonnegativeInteger(currentIndex) || currentIndex !== correctCount + wrongCount) return
+  if (currentIndex >= cardIds.length || !isNonnegativeInteger(changedBoxCount) || changedBoxCount > currentIndex) return
+  if (!isTimestamp(startedAt) || (phase !== 'question' && phase !== 'answer')) return
+  if (new Set(cardIds).size !== cardIds.length) return
+
+  const deckByCardId = new Map(cards.map((card) => [card.id, card.deckId]))
+  for (const [index, id] of cardIds.entries()) {
+    const owner = deckByCardId.get(id)
+    // Answered cards can have been deleted, but every pending card must still exist.
+    if (owner === undefined ? index >= currentIndex : owner !== deckId) return
+  }
+
+  return { deckId, cardIds, currentIndex, correctCount, wrongCount, changedBoxCount, startedAt, phase }
 }
 
 function recoverSnapshot(value: unknown): LoadResult {
@@ -92,9 +127,13 @@ function recoverSnapshot(value: unknown): LoadResult {
   }
 
   if (settings) snapshot.settings = settings
+  const activeSession = readStudySession(value.activeSession, deckIds, snapshot.cards)
+  if (activeSession) snapshot.activeSession = activeSession
+
   const partial = rawDecks?.length !== snapshot.decks.length
     || rawCards?.length !== snapshot.cards.length
     || !settings
+    || (value.activeSession !== undefined && !activeSession)
   return partial ? { snapshot, issue: 'partial' } : { snapshot }
 }
 

@@ -194,3 +194,18 @@ button.action-link {
   white-space: pre-wrap;
   text-align: start;
 }
+
+.study-panel {
+  margin: var(--space-2) auto;
+}
+
+.study-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-2);
+}
+
+.study-stats dd {
+  margin: 0;
+  font-weight: 700;
+}
