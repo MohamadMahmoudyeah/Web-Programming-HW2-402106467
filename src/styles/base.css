@@ -209,3 +209,21 @@ button.action-link {
   margin: 0;
   font-weight: 700;
 }
+
+.study-clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-inline-start: 0.25rem solid var(--color-link);
+  background: var(--color-current);
+  font-variant-numeric: tabular-nums;
+}
+
+.study-clock[data-warning='true'] {
+  border-color: #9b2626;
+  background: #fce8e8;
+  color: #821f1f;
+  font-weight: 700;
+}

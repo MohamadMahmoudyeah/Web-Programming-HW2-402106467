@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { deleteCard, deleteDeck } from './library'
 import type { Library } from './library'
 import type { Card, StudySession } from './models'
-import { applyStudyAction, reconcileStudy } from './study'
+import { applyStudyAction, isSameStudyTurn, reconcileStudy } from './study'
 import type { StudyAction } from './study'
 
 const startAt = 1_000
@@ -138,5 +138,64 @@ describe('reconciling study after library changes', () => {
     expect(completed.activeSession).toBeUndefined()
     expect(completed.result).toMatchObject({ correctCount: 1, wrongCount: 0, successRate: 100 })
     expect(withoutPending.cards).toContainEqual(future)
+  })
+})
+
+describe('timed study transitions', () => {
+  const deadline = startAt + 15_000
+
+  function startTimed(state = library) {
+    return active(step(state, undefined, { type: 'start', deckId: 'network', mode: 'timed' }))
+  }
+
+  function timedStep(session: StudySession, action: StudyAction, now: number, state = library) {
+    return applyStudyAction(state, session, 'minutes', action, now, deadline)
+  }
+
+  it('keeps the same turn after reveal and accepts a grade at 14,999ms', () => {
+    const question = startTimed()
+    expect(question).toMatchObject({ mode: 'timed', timeoutCount: 0 })
+    const update = timedStep(question, { type: 'reveal', session: question }, startAt + 9_000)
+    expect(update?.activeSession?.phase).toBe('answer')
+    expect(isSameStudyTurn(question, update?.activeSession)).toBe(true)
+    const answer = update?.activeSession
+    if (!answer) throw new Error('Expected a revealed card')
+
+    const before = timedStep(answer, { type: 'grade', session: answer, correct: true }, deadline - 1)
+    expect(before?.activeSession).toMatchObject({ correctCount: 1, wrongCount: 0, timeoutCount: 0, currentIndex: 1 })
+    expect(isSameStudyTurn(answer, before?.activeSession)).toBe(false)
+    expect(before?.cards).toContainEqual({ ...first, box: 5, dueAt: 975_999 })
+  })
+
+  it.each(['click first', 'timeout first'])('records exactly one timeout at 15,000ms (%s)', (order) => {
+    const question = startTimed()
+    const answer = timedStep(question, { type: 'reveal', session: question }, 3_000)?.activeSession
+    if (!answer) throw new Error('Expected a revealed card')
+
+    const grade = { type: 'grade', session: answer, correct: true } satisfies StudyAction
+    const expire = { type: 'timeout', session: answer } satisfies StudyAction
+    const [primary, secondary] = order === 'click first' ? [grade, expire] : [expire, grade]
+    const update = timedStep(answer, primary, deadline)
+    expect(update?.activeSession).toMatchObject({
+      correctCount: 0, wrongCount: 1, timeoutCount: 1, currentIndex: 1, phase: 'question',
+    })
+    expect(update?.cards).toContainEqual({ ...first, box: 1, dueAt: 76_000 })
+    if (!update?.activeSession) throw new Error('Expected a next card')
+
+    const updated = { ...library, cards: update.cards }
+    expect(timedStep(update.activeSession, secondary, deadline, updated)).toBeUndefined()
+    expect(timedStep(update.activeSession, primary, deadline, updated)).toBeUndefined()
+  })
+
+  it('ignores an early expiry callback and grades an unrevealed card as wrong at the deadline', () => {
+    const single = { ...library, cards: [first] }
+    const session = startTimed(single)
+    const expire = { type: 'timeout', session } satisfies StudyAction
+    expect(timedStep(session, expire, deadline - 1, single)).toBeUndefined()
+
+    const update = timedStep(session, expire, deadline, single)
+    expect(update?.activeSession).toBeUndefined()
+    expect(update?.result).toMatchObject({ correctCount: 0, wrongCount: 1, timeoutCount: 1, changedBoxCount: 1 })
+    expect(update?.cards).toEqual([{ ...first, box: 1, dueAt: 76_000 }])
   })
 })

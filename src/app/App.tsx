@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import {
   HashRouter,
   Link,
@@ -12,11 +12,13 @@ import {
 import { loadSnapshot, saveSnapshot } from '../data/snapshot'
 import type { LoadIssue, Snapshot } from '../data/snapshot'
 import type { Library } from '../domain/library'
-import { applyStudyAction, reconcileStudy } from '../domain/study'
-import type { StudyAction, StudyResult } from '../domain/study'
+import { applyStudyAction, isDeadlineReached, isSameStudyTurn, reconcileStudy } from '../domain/study'
+import type { ActiveStudySession, StudyAction, StudyResult } from '../domain/study'
 import { AllCardsPage, DeckCardsPage, DecksPage } from '../features/decks/DeckPages'
 import SettingsPage from '../features/settings/SettingsPage'
 import StudyPage from '../features/study/StudyPage'
+import { createTimedTurn } from '../features/study/studyTimer'
+import type { TimedTurn } from '../features/study/studyTimer'
 
 const storageMessages: Record<LoadIssue, string> = {
   'invalid-json': 'دادهٔ ذخیره‌شده ناقص یا خراب است. برنامه با فهرست خالی باز شد.',
@@ -64,11 +66,12 @@ function NotFoundPage() {
 function AppRoutes() {
   const [state, setState] = useState(loadSnapshot)
   const latestState = useRef(state)
+  const timedTurn = useRef<TimedTurn | undefined>(undefined)
   const [result, setResult] = useState<StudyResult>()
   const navigate = useNavigate()
   const { snapshot, issue } = state
 
-  function commitSnapshot(next: Snapshot): string | undefined {
+  const commitSnapshot = useCallback((next: Snapshot): string | undefined => {
     if (latestState.current.issue === 'unavailable') {
       return 'تغییر ذخیره نشد. پس از رفع مشکل دسترسی، صفحه را دوباره بارگذاری کنید.'
     }
@@ -76,10 +79,13 @@ function AppRoutes() {
     if (!saveSnapshot(next)) {
       return 'تغییر ذخیره نشد. داده‌های قبلی حفظ شدند. دوباره تلاش کنید.'
     }
+    if (!isSameStudyTurn(latestState.current.snapshot.activeSession, next.activeSession)) {
+      timedTurn.current = undefined
+    }
     const saved = { snapshot: next }
     latestState.current = saved
     setState(saved)
-  }
+  }, [])
 
   function commitLibrary(library: Library): string | undefined {
     const current = latestState.current.snapshot
@@ -100,17 +106,43 @@ function AppRoutes() {
     }
   }
 
-  function onStudyAction(action: StudyAction): string | undefined {
+  const onStudyAction = useCallback((action: StudyAction): string | undefined => {
     const current = latestState.current.snapshot
-    const update = applyStudyAction(current, current.activeSession, current.settings.intervalUnit, action, Date.now())
+    if (action.type !== 'start' && action.session !== current.activeSession) return
+
+    const now = Date.now()
+    const turn = timedTurn.current
+    const expired = turn !== undefined && isDeadlineReached(turn.deadline, now)
+    if (expired && turn.failedTimeout) return turn.failedTimeout
+
+    const update = applyStudyAction(current, current.activeSession, current.settings.intervalUnit, action, now, turn?.deadline)
     if (!update) return
 
     const { cards, activeSession, result: completed } = update
     const error = commitSnapshot({ ...current, cards, activeSession })
-    if (error) return error
+    if (error) {
+      if (expired) turn.failedTimeout = error
+      return error
+    }
 
     if (completed || action.type === 'start') setResult(completed)
-  }
+  }, [commitSnapshot])
+
+  const claimTimedTurn = useCallback((session: ActiveStudySession) => {
+    const current = latestState.current.snapshot.activeSession
+    if (current?.mode !== 'timed' || !isSameStudyTurn(session, current)) return
+
+    timedTurn.current ??= createTimedTurn(Date.now())
+    return timedTurn.current
+  }, [])
+
+  const expireTimedTurn = useCallback((turn: TimedTurn, retry = false) => {
+    const session = latestState.current.snapshot.activeSession
+    if (session?.mode !== 'timed' || timedTurn.current !== turn) return
+
+    if (retry) delete turn.failedTimeout
+    return onStudyAction({ type: 'timeout', session })
+  }, [onStudyAction])
 
   return (
     <Routes>
@@ -126,6 +158,8 @@ function AppRoutes() {
               activeSession={snapshot.activeSession}
               result={result}
               onAction={onStudyAction}
+              onClaim={claimTimedTurn}
+              onExpire={expireTimedTurn}
             />
           }
         />

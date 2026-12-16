@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { StudySession } from '../domain/models'
 import { applyStudyAction, getCurrentStudyCard } from '../domain/study'
-import type { StudyAction } from '../domain/study'
+import type { ActiveStudySession, StudyAction } from '../domain/study'
 import { loadSnapshot, saveSnapshot } from './snapshot'
 import type { Snapshot } from './snapshot'
 
@@ -31,7 +30,7 @@ function transition(snapshot: Snapshot, action: StudyAction, now: number): Snaps
   return { ...snapshot, cards: update.cards, activeSession: update.activeSession }
 }
 
-function sessionOf(snapshot: Snapshot): StudySession {
+function sessionOf(snapshot: Snapshot): ActiveStudySession {
   if (!snapshot.activeSession) throw new Error('Expected an active session')
   return snapshot.activeSession
 }
@@ -134,6 +133,35 @@ describe('saving the versioned snapshot', () => {
 })
 
 describe('persisting an active study session', () => {
+  it('continues a legacy normal session without the mode field', () => {
+    const graded = afterFirstAnswer()
+    const { mode, ...legacy } = sessionOf(graded)
+    expect(mode).toBe('normal')
+    const storage = memoryStorage(JSON.stringify({ ...graded, activeSession: legacy }))
+    const recovered = loadSnapshot(() => storage)
+    expect(recovered.issue).toBeUndefined()
+    expect(transition(recovered.snapshot, { type: 'reveal', session: sessionOf(recovered.snapshot) }, 500).activeSession)
+      .toMatchObject({ currentIndex: 1, phase: 'answer', correctCount: 1 })
+  })
+
+  it('keeps timed mode and timeout stats through reload while omitting the current deadline', () => {
+    const snapshot = transition(fixture, { type: 'start', deckId: 'deck-1', mode: 'timed' }, 300)
+    const timeout = applyStudyAction(
+      snapshot, snapshot.activeSession, 'minutes', { type: 'timeout', session: sessionOf(snapshot) }, 15_300, 15_300,
+    )
+    expect(timeout?.activeSession).toMatchObject({ mode: 'timed', timeoutCount: 1, wrongCount: 1, currentIndex: 1 })
+    const updated = { ...snapshot, cards: timeout?.cards, activeSession: timeout?.activeSession }
+    const raw = JSON.stringify(updated)
+    expect(raw).not.toContain('deadline')
+    expect(loadSnapshot(() => memoryStorage(raw))).toEqual({ snapshot: updated })
+  })
+
+  it('recovers the library when the timed session counts more expirations than wrong answers', () => {
+    const snapshot = transition(fixture, { type: 'start', deckId: 'deck-1', mode: 'timed' }, 300)
+    const raw = JSON.stringify({ ...snapshot, activeSession: { ...snapshot.activeSession, timeoutCount: 1 } })
+    expect(loadSnapshot(() => memoryStorage(raw))).toEqual({ snapshot: fixture, issue: 'partial' })
+  })
+
   it('loads an earlier healthy snapshot without an activeSession field', () => {
     const storage = memoryStorage(JSON.stringify(fixture))
     expect(loadSnapshot(() => storage)).toEqual({ snapshot: fixture })

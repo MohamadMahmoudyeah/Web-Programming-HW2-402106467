@@ -1,5 +1,6 @@
 import type { Library } from '../domain/library'
 import type { Box, Card, Deck, Settings, StudySession } from '../domain/models'
+import type { ActiveStudySession } from '../domain/study'
 
 export const snapshotKey = 'leitner:v1'
 const schemaVersion = 1
@@ -7,7 +8,7 @@ const schemaVersion = 1
 export type Snapshot = Library & {
   schemaVersion: typeof schemaVersion
   settings: Settings
-  activeSession?: StudySession
+  activeSession?: ActiveStudySession
 }
 
 export type LoadIssue = 'invalid-json' | 'unknown-version' | 'partial' | 'unavailable'
@@ -71,7 +72,7 @@ function readStudySession(
   value: unknown,
   deckIds: ReadonlySet<string>,
   cards: readonly Card[],
-): StudySession | undefined {
+): ActiveStudySession | undefined {
   if (!isRecord(value)) return
 
   const { deckId, currentIndex, correctCount, wrongCount, changedBoxCount, startedAt, phase } = value
@@ -90,7 +91,14 @@ function readStudySession(
     if (owner === undefined ? index >= currentIndex : owner !== deckId) return
   }
 
-  return { deckId, cardIds, currentIndex, correctCount, wrongCount, changedBoxCount, startedAt, phase }
+  const session: StudySession = { deckId, cardIds, currentIndex, correctCount, wrongCount, changedBoxCount, startedAt, phase }
+  const { mode, timeoutCount } = value
+  if (mode === 'timed' && isNonnegativeInteger(timeoutCount) && timeoutCount <= wrongCount) {
+    return { ...session, mode, timeoutCount }
+  }
+  if (timeoutCount !== undefined) return
+  if (mode === 'normal') return { ...session, mode }
+  if (mode === undefined) return session
 }
 
 function recoverSnapshot(value: unknown): LoadResult {

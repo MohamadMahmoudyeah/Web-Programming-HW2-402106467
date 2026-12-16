@@ -1,24 +1,28 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { Library } from '../../domain/library'
-import type { Deck, StudySession } from '../../domain/models'
+import type { Deck } from '../../domain/models'
 import { getDueCards, getNextDueAt } from '../../domain/scheduling'
 import { getCurrentStudyCard } from '../../domain/study'
-import type { StudyAction, StudyResult } from '../../domain/study'
+import type { ActiveStudySession, StudyAction, StudyMode, StudyResult } from '../../domain/study'
 import { MissingDeckPage } from '../decks/DeckPages'
+import StudyClock from './StudyClock'
+import type { TimedTurn } from './studyTimer'
 
 type StudyPageProps = {
   library: Library
-  activeSession?: StudySession
+  activeSession?: ActiveStudySession
   result?: StudyResult
   onAction: (action: StudyAction) => string | undefined
+  onClaim: (session: ActiveStudySession) => TimedTurn | undefined
+  onExpire: (turn: TimedTurn, retry?: boolean) => string | undefined
 }
 
 const count = new Intl.NumberFormat('fa-IR').format
 const percent = new Intl.NumberFormat('fa-IR', { style: 'percent', maximumFractionDigits: 1 }).format
 const date = new Intl.DateTimeFormat('fa-IR', { dateStyle: 'medium', timeStyle: 'short' }).format
 
-function StudyStart({ deck, library, onStart }: { deck: Deck; library: Library; onStart: () => void }) {
+function StudyStart({ deck, library, onStart }: { deck: Deck; library: Library; onStart: (mode: StudyMode) => void }) {
   const [now, setNow] = useState(Date.now)
   const due = getDueCards(library.cards, deck.id, now)
   const nextDueAt = getNextDueAt(library.cards, deck.id, now)
@@ -27,7 +31,10 @@ function StudyStart({ deck, library, onStart }: { deck: Deck; library: Library; 
     return (
       <>
         <p>کارت‌های آماده: {count(due.length)}</p>
-        <button type="button" className="action-link" onClick={onStart}>شروع مطالعه</button>
+        <div className="page-links">
+          <button type="button" className="action-link" onClick={() => onStart('normal')}>شروع مطالعهٔ عادی</button>
+          <button type="button" onClick={() => onStart('timed')}>شروع مطالعهٔ زمان‌دار</button>
+        </div>
       </>
     )
   }
@@ -51,6 +58,7 @@ function StudySummary({ result }: { result: StudyResult }) {
       <dl className="study-stats">
         <div><dt>درست</dt><dd>{count(result.correctCount)}</dd></div>
         <div><dt>غلط</dt><dd>{count(result.wrongCount)}</dd></div>
+        {result.timeoutCount !== undefined && <div><dt>انقضا (از پاسخ‌های غلط)</dt><dd>{count(result.timeoutCount)}</dd></div>}
         <div><dt>درصد موفقیت</dt><dd>{percent(result.successRate / 100)}</dd></div>
         <div><dt>مدت جلسه</dt><dd>{count(Math.floor(seconds / 60))} دقیقه و {count(seconds % 60)} ثانیه</dd></div>
         <div><dt>تغییر جعبه</dt><dd>{count(result.changedBoxCount)}</dd></div>
@@ -59,7 +67,7 @@ function StudySummary({ result }: { result: StudyResult }) {
   )
 }
 
-function DeckStudy({ deck, library, activeSession, result, onAction }: StudyPageProps & { deck: Deck }) {
+function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, onExpire }: StudyPageProps & { deck: Deck }) {
   const [error, setError] = useState<string>()
   const activeDeck = library.decks.find(({ id }) => id === activeSession?.deckId)
   const currentCard = activeSession && getCurrentStudyCard(activeSession, library.cards)
@@ -83,6 +91,15 @@ function DeckStudy({ deck, library, activeSession, result, onAction }: StudyPage
       ) : activeSession && currentCard ? (
         <section className="panel study-panel" aria-labelledby="current-question">
           <p aria-live="polite">کارت {count(activeSession.currentIndex + 1)} از {count(activeSession.cardIds.length)}؛ درست: {count(activeSession.correctCount)}؛ غلط: {count(activeSession.wrongCount)}</p>
+          {activeSession.mode === 'timed' && (
+            <StudyClock
+              key={JSON.stringify([activeSession.startedAt, activeSession.currentIndex, currentCard.id])}
+              session={activeSession}
+              onClaim={onClaim}
+              onExpire={onExpire}
+              onError={setError}
+            />
+          )}
           <h2 id="current-question" className="card-text" dir="auto">{currentCard.question}</h2>
           {activeSession.phase === 'answer' && <p className="card-text" dir="auto">{currentCard.answer}</p>}
           <div className="page-links">
@@ -104,7 +121,7 @@ function DeckStudy({ deck, library, activeSession, result, onAction }: StudyPage
             <StudyStart
               deck={deck}
               library={library}
-              onStart={() => dispatch({ type: 'start', deckId: deck.id })}
+              onStart={(mode) => dispatch({ type: 'start', deckId: deck.id, mode })}
             />
           </section>
         </>

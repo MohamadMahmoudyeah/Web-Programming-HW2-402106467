@@ -2,25 +2,44 @@ import type { Library } from './library'
 import type { Card, Settings, StudySession } from './models'
 import { getDueCards, gradeCard } from './scheduling'
 
+export type StudyMode = 'normal' | 'timed'
+export type ActiveStudySession = StudySession & (
+  | { mode?: 'normal'; timeoutCount?: never }
+  | { mode: 'timed'; timeoutCount: number }
+)
+
 export type StudyAction =
-  | { type: 'start'; deckId: string }
-  | { type: 'reveal'; session: StudySession }
-  | { type: 'finish'; session: StudySession }
-  | { type: 'grade'; session: StudySession; correct: boolean }
+  | { type: 'start'; deckId: string; mode?: StudyMode }
+  | { type: 'reveal'; session: ActiveStudySession }
+  | { type: 'finish'; session: ActiveStudySession }
+  | { type: 'grade'; session: ActiveStudySession; correct: boolean }
+  | { type: 'timeout'; session: ActiveStudySession }
 
 export type StudyResult = Pick<StudySession, 'deckId' | 'correctCount' | 'wrongCount' | 'changedBoxCount'> & {
   successRate: number
   durationMs: number
+  timeoutCount?: number
 }
 
-type StudyUpdate = { activeSession: StudySession | undefined; result?: StudyResult }
+type StudyUpdate = { activeSession: ActiveStudySession | undefined; result?: StudyResult }
+
+export function isDeadlineReached(deadline: number, now: number): boolean {
+  return now >= deadline
+}
+
+export function isSameStudyTurn(previous: ActiveStudySession | undefined, next: ActiveStudySession | undefined): boolean {
+  return previous !== undefined && next !== undefined
+    && previous.mode === next.mode && previous.deckId === next.deckId
+    && previous.startedAt === next.startedAt && previous.currentIndex === next.currentIndex
+    && previous.cardIds[previous.currentIndex] === next.cardIds[next.currentIndex]
+}
 
 export function getCurrentStudyCard(session: StudySession, cards: readonly Card[]): Card | undefined {
   const currentId = session.cardIds[session.currentIndex]
   return cards.find((card) => card.id === currentId && card.deckId === session.deckId)
 }
 
-function finishStudy(session: StudySession, now: number): StudyUpdate {
+function finishStudy(session: ActiveStudySession, now: number): StudyUpdate {
   const { deckId, correctCount, wrongCount, changedBoxCount, startedAt } = session
   const answered = correctCount + wrongCount
   return {
@@ -32,16 +51,18 @@ function finishStudy(session: StudySession, now: number): StudyUpdate {
       changedBoxCount,
       successRate: answered ? (correctCount / answered) * 100 : 0,
       durationMs: Math.max(0, now - startedAt),
+      ...(session.mode === 'timed' ? { timeoutCount: session.timeoutCount } : {}),
     },
   }
 }
 
 export function applyStudyAction(
   library: Library,
-  session: StudySession | undefined,
+  session: ActiveStudySession | undefined,
   unit: Settings['intervalUnit'],
   action: StudyAction,
   now: number,
+  deadline?: number,
 ): (StudyUpdate & Pick<Library, 'cards'>) | undefined {
   const { cards } = library
   if (action.type === 'start') {
@@ -61,40 +82,44 @@ export function applyStudyAction(
         changedBoxCount: 0,
         startedAt: now,
         phase: 'question',
+        ...(action.mode === 'timed' ? { mode: 'timed', timeoutCount: 0 } : { mode: 'normal' }),
       },
     }
   }
 
-  // Each transition replaces the session object after it is saved. Old views can no longer act on it.
   if (!session || action.session !== session) return
-  if (action.type === 'finish') return { cards, ...finishStudy(session, now) }
+  const expired = session.mode === 'timed' && deadline !== undefined && isDeadlineReached(deadline, now)
+  if (!expired && action.type === 'finish') return { cards, ...finishStudy(session, now) }
+  if (session.mode === 'timed' && deadline === undefined) return
 
   const card = getCurrentStudyCard(session, cards)
   if (!card) return
 
-  if (action.type === 'reveal') {
+  if (!expired && action.type === 'reveal') {
     if (session.phase === 'question') return { cards, activeSession: { ...session, phase: 'answer' } }
     return
   }
-  if (session.phase !== 'answer') return
+  if (!expired && (action.type !== 'grade' || session.phase !== 'answer')) return
 
-  const nextCard = gradeCard(card, action.correct, unit, now)
+  const correct = !expired && action.type === 'grade' && action.correct
+  const nextCard = gradeCard(card, correct, unit, now)
   const nextCards = cards.map((entry) => entry.id === card.id ? nextCard : entry)
-  const nextSession: StudySession = {
+  const nextSession: ActiveStudySession = {
     ...session,
     currentIndex: session.currentIndex + 1,
-    correctCount: session.correctCount + Number(action.correct),
-    wrongCount: session.wrongCount + Number(!action.correct),
+    correctCount: session.correctCount + Number(correct),
+    wrongCount: session.wrongCount + Number(!correct),
     changedBoxCount: session.changedBoxCount + Number(card.box !== nextCard.box),
     phase: 'question',
   }
+  if (nextSession.mode === 'timed' && expired) nextSession.timeoutCount += 1
   const update = nextSession.currentIndex === nextSession.cardIds.length
     ? finishStudy(nextSession, now)
     : { activeSession: nextSession }
   return { cards: nextCards, ...update }
 }
 
-export function reconcileStudy(library: Library, session: StudySession | undefined, now: number): StudyUpdate {
+export function reconcileStudy(library: Library, session: ActiveStudySession | undefined, now: number): StudyUpdate {
   if (!session || !library.decks.some(({ id }) => id === session.deckId)) {
     return { activeSession: undefined }
   }
