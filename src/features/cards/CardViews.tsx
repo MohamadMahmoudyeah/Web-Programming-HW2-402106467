@@ -58,9 +58,10 @@ function CardItem({
   card: Card
   deckName?: string
   onEdit: (fields: CardFields) => string | undefined
-  onDelete: () => void
+  onDelete: () => string | undefined
 }) {
   const [editing, setEditing] = useState(false)
+  const [deleteError, setDeleteError] = useState<string>()
 
   if (editing) {
     return (
@@ -84,8 +85,9 @@ function CardItem({
       {deckName && <p><Link to={`/decks/${card.deckId}`}><bdi>{deckName}</bdi></Link></p>}
       <div className="page-links">
         <button type="button" onClick={() => setEditing(true)}>ویرایش کارت</button>
-        <button type="button" onClick={onDelete}>حذف کارت</button>
+        <button type="button" onClick={() => setDeleteError(onDelete())}>حذف کارت</button>
       </div>
+      {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
     </>
   )
 }
@@ -98,7 +100,7 @@ export function CardList({
 }: {
   cards: Card[]
   library: Library
-  onChange: (library: Library) => void
+  onChange: (library: Library) => string | undefined
   showDeck?: boolean
 }) {
   return (
@@ -110,8 +112,7 @@ export function CardList({
             deckName={showDeck ? library.decks.find((deck) => deck.id === card.deckId)?.name : undefined}
             onEdit={(fields) => {
               const result = editCard(library, card.id, fields)
-              if (result.library) onChange(result.library)
-              return result.error
+              return result.library ? onChange(result.library) : result.error
             }}
             onDelete={() => onChange(deleteCard(library, card.id))}
           />

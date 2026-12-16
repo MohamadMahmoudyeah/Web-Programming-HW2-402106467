@@ -8,7 +8,7 @@ import { CardForm, CardList } from '../cards/CardViews'
 
 type LibraryPageProps = {
   library: Library
-  onChange: (library: Library) => void
+  onChange: (library: Library) => string | undefined
 }
 
 const formatCount = new Intl.NumberFormat('fa-IR')
@@ -61,8 +61,7 @@ export function DecksPage({ library, onChange }: LibraryPageProps) {
           submitLabel="ساخت مجموعه"
           onSave={(name) => {
             const result = createDeck(library, crypto.randomUUID(), name)
-            if (result.library) onChange(result.library)
-            return result.error
+            return result.library ? onChange(result.library) : result.error
           }}
         />
       </section>
@@ -93,12 +92,15 @@ export function MissingDeckPage() {
 
 function DeckDetail({ deck, library, onChange }: LibraryPageProps & { deck: Deck }) {
   const [editing, setEditing] = useState(false)
+  const [deleteError, setDeleteError] = useState<string>()
   const navigate = useNavigate()
   const cards = library.cards.filter((card) => card.deckId === deck.id)
 
   function removeDeck() {
     if (window.confirm(`مجموعهٔ «${deck.name}» و همهٔ کارت‌هایش حذف شوند؟`)) {
-      onChange(deleteDeck(library, deck.id))
+      const error = onChange(deleteDeck(library, deck.id))
+      setDeleteError(error)
+      if (error) return
       navigate('/decks', { replace: true })
     }
   }
@@ -112,6 +114,7 @@ function DeckDetail({ deck, library, onChange }: LibraryPageProps & { deck: Deck
         {!editing && <button type="button" onClick={() => setEditing(true)}>تغییر نام مجموعه</button>}
         <button type="button" onClick={removeDeck}>حذف مجموعه</button>
       </div>
+      {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
       {editing && (
         <section className="panel library-section" aria-labelledby="rename-deck">
           <h2 id="rename-deck">تغییر نام مجموعه</h2>
@@ -121,11 +124,11 @@ function DeckDetail({ deck, library, onChange }: LibraryPageProps & { deck: Deck
             onCancel={() => setEditing(false)}
             onSave={(name) => {
               const result = renameDeck(library, deck.id, name)
-              if (result.library) {
-                onChange(result.library)
-                setEditing(false)
-              }
-              return result.error
+              if (!result.library) return result.error
+
+              const error = onChange(result.library)
+              if (!error) setEditing(false)
+              return error
             }}
           />
         </section>
@@ -136,8 +139,7 @@ function DeckDetail({ deck, library, onChange }: LibraryPageProps & { deck: Deck
           submitLabel="افزودن کارت"
           onSave={(fields) => {
             const result = createCard(library, { ...fields, id: crypto.randomUUID(), deckId: deck.id }, Date.now())
-            if (result.library) onChange(result.library)
-            return result.error
+            return result.library ? onChange(result.library) : result.error
           }}
         />
       </section>

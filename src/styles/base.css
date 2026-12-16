@@ -164,6 +164,15 @@ button.action-link {
   color: #9b2626;
 }
 
+.storage-notice {
+  margin-block-end: var(--space-3);
+  border-inline-start: 0.25rem solid #9b2626;
+}
+
+.storage-notice p {
+  margin: 0;
+}
+
 .panel {
   overflow-wrap: anywhere;
 }
