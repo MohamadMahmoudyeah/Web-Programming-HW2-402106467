@@ -39,7 +39,7 @@ export function getCurrentStudyCard(session: StudySession, cards: readonly Libra
   return cards.find((card) => card.id === currentId && card.deckId === session.deckId)
 }
 
-function finishStudy(session: ActiveStudySession, now: number): StudyUpdate {
+export function finishStudy(session: ActiveStudySession, now: number): StudyUpdate {
   const { deckId, correctCount, wrongCount, changedBoxCount, startedAt } = session
   const answered = correctCount + wrongCount
   return {

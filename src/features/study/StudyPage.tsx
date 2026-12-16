@@ -6,6 +6,7 @@ import type { Deck } from '../../domain/models'
 import { getDueCards, getNextDueAt } from '../../domain/scheduling'
 import { getCurrentStudyCard } from '../../domain/study'
 import type { ActiveStudySession, StudyAction, StudyMode, StudyResult } from '../../domain/study'
+import type { StudyHistoryAction } from '../../domain/studyHistory'
 import { MissingDeckPage } from '../decks/DeckPages'
 import StudyClock from './StudyClock'
 import type { TimedTurn } from './studyTimer'
@@ -14,7 +15,8 @@ type StudyPageProps = {
   library: Library
   activeSession?: ActiveStudySession
   result?: StudyResult
-  onAction: (action: StudyAction) => string | undefined
+  historyDirection?: StudyHistoryAction['type']
+  onAction: (action: StudyAction | StudyHistoryAction) => string | undefined
   onClaim: (session: ActiveStudySession) => TimedTurn | undefined
   onExpire: (turn: TimedTurn, retry?: boolean) => string | undefined
 }
@@ -68,7 +70,7 @@ function StudySummary({ result, headingRef }: { result: StudyResult; headingRef:
   )
 }
 
-function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, onExpire }: StudyPageProps & { deck: Deck }) {
+function DeckStudy({ deck, library, activeSession, result, historyDirection, onAction, onClaim, onExpire }: StudyPageProps & { deck: Deck }) {
   const [error, setError] = useState<string>()
   const questionHeading = useRef<HTMLHeadingElement>(null)
   const answerHeading = useRef<HTMLHeadingElement>(null)
@@ -86,7 +88,7 @@ function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, on
     if (showResult) resultHeading.current?.focus()
   }, [cardId, phase, showResult])
 
-  function dispatch(action: StudyAction) {
+  function dispatch(action: StudyAction | StudyHistoryAction) {
     setError(onAction(action))
   }
 
@@ -111,6 +113,7 @@ function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, on
               <strong>کارت {count(answeredCount + 1)} از {count(answeredCount + activeSession.cardIds.length - activeSession.currentIndex)}</strong>
               <span>درست: {count(activeSession.correctCount)}</span>
               <span>غلط: {count(activeSession.wrongCount)}</span>
+              <span>تغییر جعبه: {count(activeSession.changedBoxCount)}</span>
             </p>
             {activeSession.mode === 'timed' && (
               <StudyClock
@@ -143,6 +146,22 @@ function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, on
                 </>
               )}
               <button type="button" onClick={() => dispatch({ type: 'finish', session: activeSession })}>پایان زودهنگام</button>
+              <div className="page-links" role="group" aria-label="تاریخچهٔ پاسخ">
+                <button
+                  type="button"
+                  disabled={activeSession.mode === 'timed' || historyDirection !== 'undo'}
+                  onClick={() => dispatch({ type: 'undo', session: activeSession })}
+                >
+                  واگرد پاسخ
+                </button>
+                <button
+                  type="button"
+                  disabled={activeSession.mode === 'timed' || historyDirection !== 'redo'}
+                  onClick={() => dispatch({ type: 'redo', session: activeSession })}
+                >
+                  بازاجرای پاسخ
+                </button>
+              </div>
             </div>
             {error && <p className="form-error" role="alert">{error}</p>}
           </section>

@@ -14,6 +14,8 @@ import type { LoadIssue, Snapshot } from '../data/snapshot'
 import type { Library } from '../domain/library'
 import { applyStudyAction, isDeadlineReached, isSameStudyTurn, reconcileStudy } from '../domain/study'
 import type { ActiveStudySession, StudyAction, StudyResult } from '../domain/study'
+import { applyStudyHistory, getStudyHistoryDirection, recordStudyGrade } from '../domain/studyHistory'
+import type { StudyHistoryAction, StudyHistoryEntry } from '../domain/studyHistory'
 import AllCardsPage from '../features/cards/AllCardsPage'
 import { DeckCardsPage, DecksPage } from '../features/decks/DeckPages'
 import SettingsPage from '../features/settings/SettingsPage'
@@ -75,14 +77,14 @@ function NotFoundPage() {
 }
 
 function AppRoutes() {
-  const [state, setState] = useState(loadSnapshot)
+  const [state, setState] = useState<ReturnType<typeof loadSnapshot> & { history?: StudyHistoryEntry }>(loadSnapshot)
   const latestState = useRef(state)
   const timedTurn = useRef<TimedTurn | undefined>(undefined)
   const [result, setResult] = useState<StudyResult>()
   const navigate = useNavigate()
-  const { snapshot, issue } = state
+  const { snapshot, issue, history } = state
 
-  const commitSnapshot = useCallback((next: Snapshot): string | undefined => {
+  const commitSnapshot = useCallback((next: Snapshot, entry = latestState.current.history): string | undefined => {
     if (latestState.current.issue === 'unavailable') {
       return 'تغییر ذخیره نشد. پس از رفع مشکل دسترسی، صفحه را دوباره بارگذاری کنید.'
     }
@@ -93,7 +95,10 @@ function AppRoutes() {
     if (!isSameStudyTurn(latestState.current.snapshot.activeSession, next.activeSession)) {
       timedTurn.current = undefined
     }
-    const saved = { snapshot: next }
+    const saved = {
+      snapshot: next,
+      history: getStudyHistoryDirection(next.activeSession, next.cards, entry) ? entry : undefined,
+    }
     latestState.current = saved
     setState(saved)
   }, [])
@@ -123,11 +128,21 @@ function AppRoutes() {
     return error
   }
 
-  const onStudyAction = useCallback((action: StudyAction): string | undefined => {
-    const current = latestState.current.snapshot
+  const onStudyAction = useCallback((action: StudyAction | StudyHistoryAction): string | undefined => {
+    const { snapshot: current, history: entry } = latestState.current
     if (action.type !== 'start' && action.session !== current.activeSession) return
 
     const now = Date.now()
+    if (action.type === 'undo' || action.type === 'redo') {
+      const update = applyStudyHistory(current.activeSession, current.cards, entry, action, now)
+      if (!update) return
+
+      const { cards, activeSession, result: completed, history: updatedHistory } = update
+      const error = commitSnapshot({ ...current, cards, activeSession }, updatedHistory)
+      if (!error && completed) setResult(completed)
+      return error
+    }
+
     const turn = timedTurn.current
     const expired = turn !== undefined && isDeadlineReached(turn.deadline, now)
     if (expired && turn.failedTimeout) return turn.failedTimeout
@@ -136,7 +151,10 @@ function AppRoutes() {
     if (!update) return
 
     const { cards, activeSession, result: completed } = update
-    const error = commitSnapshot({ ...current, cards, activeSession })
+    const nextEntry = action.type === 'grade' && current.activeSession && activeSession
+      ? recordStudyGrade(current.activeSession, current.cards, cards, action.correct)
+      : undefined
+    const error = commitSnapshot({ ...current, cards, activeSession }, nextEntry)
     if (error) {
       if (expired) turn.failedTimeout = error
       return error
@@ -174,6 +192,7 @@ function AppRoutes() {
               library={snapshot}
               activeSession={snapshot.activeSession}
               result={result}
+              historyDirection={getStudyHistoryDirection(snapshot.activeSession, snapshot.cards, history)}
               onAction={onStudyAction}
               onClaim={claimTimedTurn}
               onExpire={expireTimedTurn}
