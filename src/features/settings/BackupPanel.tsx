@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { downloadBackup, readBackup } from '../../data/backup'
 import type { BackupIssue } from '../../data/backup'
@@ -36,6 +36,8 @@ export default function BackupPanel({
   const [state, setState] = useState<ImportState>({ status: 'idle' })
   const [exportError, setExportError] = useState<string>()
   const latestRead = useRef(0)
+  const fileInputId = useId()
+  const fileMessageId = useId()
 
   async function selectFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
@@ -75,21 +77,28 @@ export default function BackupPanel({
   }
 
   return (
-    <section className="panel editor-form library-section" aria-labelledby="transfer-title">
-      <h2 id="transfer-title">انتقال داده‌ها</h2>
+    <section className="panel editor-form" aria-labelledby="transfer-title">
+      <h2 id="transfer-title" className="form-title">انتقال داده‌ها</h2>
       <div>
         <button type="button" onClick={exportFile}>دانلود پشتیبان JSON</button>
         {exportError && <p className="form-error" role="alert">{exportError}</p>}
       </div>
-      <label>
-        انتخاب فایل پشتیبان JSON
-        <input type="file" accept=".json,application/json" onChange={selectFile} />
-      </label>
-      {state.status === 'reading' && <p role="status">در حال خواندن <bdi>{state.name}</bdi>…</p>}
-      {state.status === 'failed' && <p className="form-error" role="alert">{state.message} ورود فایل انجام نشد.</p>}
+      <div className="file-picker">
+        <input
+          id={fileInputId}
+          className="file-input"
+          type="file"
+          accept=".json,application/json"
+          aria-describedby={state.status === 'idle' ? undefined : fileMessageId}
+          onChange={selectFile}
+        />
+        <label className="file-trigger" htmlFor={fileInputId}>انتخاب فایل پشتیبان JSON</label>
+      </div>
+      {state.status === 'reading' && <p id={fileMessageId} className="file-status" data-reading="true" role="status">در حال خواندن <bdi>{state.name}</bdi>…</p>}
+      {state.status === 'failed' && <p id={fileMessageId} className="form-error" role="alert">{state.message} ورود فایل انجام نشد.</p>}
       {state.status === 'preview' && (
-        <div>
-          <p role="status"><bdi>{state.name}</bdi> · {count(state.library.decks.length)} مجموعه و {count(state.library.cards.length)} کارت</p>
+        <div className="stack">
+          <p id={fileMessageId} className="file-status" role="status"><bdi>{state.name}</bdi> · {count(state.library.decks.length)} مجموعه و {count(state.library.cards.length)} کارت</p>
           <p>مجموعه‌ها و کارت‌های فعلی با محتوای این فایل جایگزین می‌شوند. تنظیمات فعلی حفظ می‌شوند.</p>
           {hasActiveSession && <p>در صورت جایگزینی موفق، جلسهٔ مطالعهٔ فعال پاک می‌شود.</p>}
           {state.saveError && <p className="form-error" role="alert">{state.saveError}</p>}
@@ -99,8 +108,8 @@ export default function BackupPanel({
           </div>
         </div>
       )}
-      {state.status === 'saved' && <p role="status">مجموعه‌ها و کارت‌های فایل جایگزین شدند.</p>}
-      {state.status === 'cancelled' && <p role="status">جایگزینی لغو شد.</p>}
+      {state.status === 'saved' && <p id={fileMessageId} className="file-status" role="status">مجموعه‌ها و کارت‌های فایل جایگزین شدند.</p>}
+      {state.status === 'cancelled' && <p id={fileMessageId} className="file-status" role="status">جایگزینی لغو شد.</p>}
     </section>
   )
 }

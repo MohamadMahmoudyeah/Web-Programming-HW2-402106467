@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { RefObject } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import type { Library } from '../../domain/library'
 import type { Deck } from '../../domain/models'
@@ -39,22 +40,22 @@ function StudyStart({ deck, library, onStart }: { deck: Deck; library: Library; 
     )
   }
 
-  if (nextDueAt === undefined) return <p>این مجموعه هنوز کارتی ندارد.</p>
+  if (nextDueAt === undefined) return <p role="status">این مجموعه هنوز کارتی ندارد.</p>
 
   return (
     <>
-      <p>کارتی برای مرور آماده نیست. نزدیک‌ترین موعد: <time dateTime={new Date(nextDueAt).toISOString()}>{date(nextDueAt)}</time></p>
+      <p role="status">کارتی برای مرور آماده نیست. نزدیک‌ترین موعد: <time dateTime={new Date(nextDueAt).toISOString()}>{date(nextDueAt)}</time></p>
       <button type="button" onClick={() => setNow(Date.now())}>بررسی دوبارهٔ کارت‌های آماده</button>
     </>
   )
 }
 
-function StudySummary({ result }: { result: StudyResult }) {
+function StudySummary({ result, headingRef }: { result: StudyResult; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const seconds = Math.floor(result.durationMs / 1_000)
 
   return (
-    <section className="panel study-panel" aria-labelledby="study-result">
-      <h2 id="study-result">نتیجهٔ جلسه</h2>
+    <section className="panel" aria-labelledby="study-result">
+      <h2 ref={headingRef} id="study-result" tabIndex={-1}>نتیجهٔ جلسه</h2>
       <dl className="study-stats">
         <div><dt>درست</dt><dd>{count(result.correctCount)}</dd></div>
         <div><dt>غلط</dt><dd>{count(result.wrongCount)}</dd></div>
@@ -69,19 +70,33 @@ function StudySummary({ result }: { result: StudyResult }) {
 
 function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, onExpire }: StudyPageProps & { deck: Deck }) {
   const [error, setError] = useState<string>()
+  const questionHeading = useRef<HTMLHeadingElement>(null)
+  const answerHeading = useRef<HTMLHeadingElement>(null)
+  const resultHeading = useRef<HTMLHeadingElement>(null)
   const activeDeck = library.decks.find(({ id }) => id === activeSession?.deckId)
   const currentCard = activeSession && getCurrentStudyCard(activeSession, library.cards)
+  const phase = activeSession?.deckId === deck.id ? activeSession.phase : undefined
+  const cardId = currentCard?.id
+  const showResult = !activeSession && result?.deckId === deck.id
+
+  useEffect(() => {
+    if (phase === 'question') questionHeading.current?.focus()
+    if (phase === 'answer') answerHeading.current?.focus()
+    if (showResult) resultHeading.current?.focus()
+  }, [cardId, phase, showResult])
 
   function dispatch(action: StudyAction) {
     setError(onAction(action))
   }
 
   return (
-    <>
-      <h1>جلسهٔ مطالعه</h1>
-      <p><bdi>{deck.name}</bdi></p>
+    <div className="study-shell">
+      <header className="study-header">
+        <h1>جلسهٔ مطالعه</h1>
+        <p><bdi>{deck.name}</bdi></p>
+      </header>
       {activeSession && activeSession.deckId !== deck.id ? (
-        <section className="panel study-panel">
+        <section className="panel stack">
           <h2>یک جلسهٔ فعال دارید</h2>
           <p>برای شروع جلسه‌ای تازه، ابتدا جلسهٔ مجموعهٔ <bdi>{activeDeck?.name}</bdi> را پایان دهید.</p>
           <Link className="action-link" to={`/decks/${encodeURIComponent(activeSession.deckId)}/study`}>
@@ -89,46 +104,63 @@ function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, on
           </Link>
         </section>
       ) : activeSession && currentCard ? (
-        <section className="panel study-panel" aria-labelledby="current-question">
-          <p aria-live="polite">کارت {count(activeSession.currentIndex + 1)} از {count(activeSession.cardIds.length)}؛ درست: {count(activeSession.correctCount)}؛ غلط: {count(activeSession.wrongCount)}</p>
-          {activeSession.mode === 'timed' && (
-            <StudyClock
-              key={JSON.stringify([activeSession.startedAt, activeSession.currentIndex, currentCard.id])}
-              session={activeSession}
-              onClaim={onClaim}
-              onExpire={onExpire}
-              onError={setError}
-            />
-          )}
-          <h2 id="current-question" className="card-text" dir="auto">{currentCard.question}</h2>
-          {activeSession.phase === 'answer' && <p className="card-text" dir="auto">{currentCard.answer}</p>}
-          <div className="page-links">
-            {activeSession.phase === 'question' ? (
-              <button type="button" className="action-link" onClick={() => dispatch({ type: 'reveal', session: activeSession })}>نمایش پاسخ</button>
-            ) : (
-              <>
-                <button type="button" className="action-link" onClick={() => dispatch({ type: 'grade', session: activeSession, correct: true })}>بلد بودم</button>
-                <button type="button" onClick={() => dispatch({ type: 'grade', session: activeSession, correct: false })}>بلد نبودم</button>
-              </>
+        <>
+          <div className="study-meta">
+            <p className="study-progress" aria-live="polite" aria-atomic="true">
+              <strong>کارت {count(activeSession.currentIndex + 1)} از {count(activeSession.cardIds.length)}</strong>
+              <span>درست: {count(activeSession.correctCount)}</span>
+              <span>غلط: {count(activeSession.wrongCount)}</span>
+            </p>
+            {activeSession.mode === 'timed' && (
+              <StudyClock
+                key={JSON.stringify([activeSession.startedAt, activeSession.currentIndex, currentCard.id])}
+                session={activeSession}
+                onClaim={onClaim}
+                onExpire={onExpire}
+                onError={setError}
+              />
             )}
-            <button type="button" onClick={() => dispatch({ type: 'finish', session: activeSession })}>پایان زودهنگام</button>
           </div>
-        </section>
+          <section className="panel study-card" aria-labelledby="current-question">
+            <div>
+              <p className="study-label">سؤال</p>
+              <h2 ref={questionHeading} id="current-question" className="card-text question-text" dir="auto" tabIndex={-1}>{currentCard.question}</h2>
+            </div>
+            {activeSession.phase === 'answer' && (
+              <div className="study-answer">
+                <h3 ref={answerHeading} tabIndex={-1}>پاسخ</h3>
+                <p className="card-text" dir="auto">{currentCard.answer}</p>
+              </div>
+            )}
+            <div className="page-links">
+              {activeSession.phase === 'question' ? (
+                <button type="button" className="action-link" onClick={() => dispatch({ type: 'reveal', session: activeSession })}>نمایش پاسخ</button>
+              ) : (
+                <>
+                  <button type="button" className="action-link" onClick={() => dispatch({ type: 'grade', session: activeSession, correct: true })}>بلد بودم</button>
+                  <button type="button" onClick={() => dispatch({ type: 'grade', session: activeSession, correct: false })}>بلد نبودم</button>
+                </>
+              )}
+              <button type="button" onClick={() => dispatch({ type: 'finish', session: activeSession })}>پایان زودهنگام</button>
+            </div>
+            {error && <p className="form-error" role="alert">{error}</p>}
+          </section>
+        </>
       ) : (
         <>
-          {result?.deckId === deck.id && <StudySummary result={result} />}
-          <section className="panel study-panel">
+          {showResult && <StudySummary result={result} headingRef={resultHeading} />}
+          <section className="panel stack">
             <StudyStart
               deck={deck}
               library={library}
               onStart={(mode) => dispatch({ type: 'start', deckId: deck.id, mode })}
             />
+            {error && <p className="form-error" role="alert">{error}</p>}
           </section>
         </>
       )}
-      {error && <p className="form-error" role="alert">{error}</p>}
-      <Link to=".." relative="path">بازگشت به کارت‌های مجموعه</Link>
-    </>
+      <div><Link className="text-action" to=".." relative="path">بازگشت به کارت‌های مجموعه</Link></div>
+    </div>
   )
 }
 

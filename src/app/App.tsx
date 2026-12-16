@@ -31,20 +31,30 @@ const storageMessages: Record<LoadIssue, string> = {
 function Layout({ issue, activeDeckId }: { issue?: LoadIssue; activeDeckId?: string }) {
   return (
     <>
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault()
+          document.getElementById('main-content')?.focus()
+        }}
+      >
+        رفتن به محتوای اصلی
+      </a>
       <header className="site-header">
         <div className="container header-content">
-          <Link className="brand" to="/decks">جعبهٔ لایتنر</Link>
+          <Link className="brand" to="/decks"><span className="brand-mark" aria-hidden="true" />جعبهٔ لایتنر</Link>
           <nav className="site-nav" aria-label="ناوبری اصلی">
-            <NavLink to="/decks">مجموعه‌ها</NavLink>
+            <NavLink to="/decks" end>مجموعه‌ها</NavLink>
             <NavLink to="/cards">همهٔ کارت‌ها</NavLink>
             <NavLink to="/settings">تنظیمات</NavLink>
             {activeDeckId && <NavLink to={`/decks/${encodeURIComponent(activeDeckId)}/study`}>ادامهٔ مطالعه</NavLink>}
           </nav>
         </div>
       </header>
-      <main className="container main-content">
+      <main id="main-content" className="container main-content" tabIndex={-1}>
         {issue && (
-          <aside className="panel storage-notice" role="alert">
+          <aside className="storage-notice" role="alert">
             <p>{storageMessages[issue]}</p>
             {issue !== 'unavailable' && <p>ذخیرهٔ تغییر بعدی جایگزین دادهٔ قبلی خواهد شد.</p>}
           </aside>

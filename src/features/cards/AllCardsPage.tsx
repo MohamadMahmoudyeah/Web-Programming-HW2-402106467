@@ -20,36 +20,38 @@ export default function AllCardsPage({
   return (
     <>
       <h1>همهٔ کارت‌ها</h1>
-      <div className="panel editor-form">
-        <label>
-          جست‌وجو در سؤال یا پاسخ
-          <input type="search" dir="auto" value={query} onChange={(event) => setQuery(event.target.value)} />
-        </label>
-        <label>
-          وضعیت سررسید
-          <select
-            value={filter}
-            onChange={(event) => {
-              const value = event.target.value
-              if (value === 'all' || value === 'due' || value === 'not-due') setFilter(value)
-            }}
-          >
-            <option value="all">همه</option>
-            <option value="due">سررسیدشده</option>
-            <option value="not-due">سررسیدن‌شده</option>
-          </select>
-        </label>
-        <div>
-          <button type="button" disabled={!query} onClick={() => setQuery('')}>پاک کردن جست‌وجو</button>
+      <div className="work-area">
+        <div className="panel editor-form" role="search" aria-label="کارت‌ها">
+          <label>
+            جست‌وجو در سؤال یا پاسخ
+            <input type="search" dir="auto" value={query} onChange={(event) => setQuery(event.target.value)} />
+          </label>
+          <label>
+            وضعیت سررسید
+            <select
+              value={filter}
+              onChange={(event) => {
+                const value = event.target.value
+                if (value === 'all' || value === 'due' || value === 'not-due') setFilter(value)
+              }}
+            >
+              <option value="all">همه</option>
+              <option value="due">سررسیدشده</option>
+              <option value="not-due">سررسیدن‌شده</option>
+            </select>
+          </label>
+          <div>
+            <button type="button" disabled={!query} onClick={() => setQuery('')}>پاک کردن جست‌وجو</button>
+          </div>
         </div>
+        {library.cards.length === 0 ? (
+          <p className="empty-state" role="status">هنوز کارتی وجود ندارد.</p>
+        ) : cards.length === 0 ? (
+          <p className="empty-state" role="status">با این جست‌وجو یا فیلتر نتیجه‌ای پیدا نشد.</p>
+        ) : (
+          <CardList cards={cards} library={library} onChange={onChange} showDeck />
+        )}
       </div>
-      {library.cards.length === 0 ? (
-        <p role="status">هنوز کارتی وجود ندارد.</p>
-      ) : cards.length === 0 ? (
-        <p role="status">با این جست‌وجو یا فیلتر نتیجه‌ای پیدا نشد.</p>
-      ) : (
-        <CardList cards={cards} library={library} onChange={onChange} showDeck />
-      )}
     </>
   )
 }

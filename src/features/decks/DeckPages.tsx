@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { countDeckCards, createCard, createDeck, deleteDeck, renameDeck } from '../../domain/library'
@@ -26,6 +26,7 @@ function DeckForm({
 }) {
   const [name, setName] = useState(initial)
   const [error, setError] = useState<string>()
+  const errorId = useId()
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -38,9 +39,9 @@ function DeckForm({
     <form className="editor-form" onSubmit={submit}>
       <label>
         نام مجموعه
-        <input dir="auto" value={name} onChange={(event) => setName(event.target.value)} />
+        <input dir="auto" value={name} aria-describedby={error ? errorId : undefined} onChange={(event) => setName(event.target.value)} />
       </label>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      {error && <p id={errorId} className="form-error" role="alert">{error}</p>}
       <div className="page-links">
         <button type="submit" className="action-link">{submitLabel}</button>
         {onCancel && <button type="button" onClick={onCancel}>لغو</button>}
@@ -55,28 +56,33 @@ export function DecksPage({ library, onChange }: LibraryPageProps) {
   return (
     <>
       <h1>مجموعه‌ها</h1>
-      <section className="panel" aria-labelledby="new-deck">
-        <h2 id="new-deck">مجموعهٔ جدید</h2>
-        <DeckForm
-          submitLabel="ساخت مجموعه"
-          onSave={(name) => {
-            const result = createDeck(library, crypto.randomUUID(), name)
-            return result.library ? onChange(result.library) : result.error
-          }}
-        />
-      </section>
-      {library.decks.length === 0 && <p>هنوز مجموعه‌ای نساخته‌اید.</p>}
-      <ul className="record-list">
-        {library.decks.map((deck) => {
-          const { total, due } = countDeckCards(library.cards, deck.id, now)
-          return (
-            <li className="panel" key={deck.id}>
-              <h2><Link to={`/decks/${encodeURIComponent(deck.id)}`}><bdi>{deck.name}</bdi></Link></h2>
-              <p>کل کارت‌ها: {formatCount.format(total)} · سررسیدشده: {formatCount.format(due)}</p>
-            </li>
-          )
-        })}
-      </ul>
+      <div className="work-area">
+        <section className="panel" aria-labelledby="new-deck">
+          <h2 id="new-deck">مجموعهٔ جدید</h2>
+          <DeckForm
+            submitLabel="ساخت مجموعه"
+            onSave={(name) => {
+              const result = createDeck(library, crypto.randomUUID(), name)
+              return result.library ? onChange(result.library) : result.error
+            }}
+          />
+        </section>
+        {library.decks.length === 0 ? (
+          <p className="empty-state" role="status">هنوز مجموعه‌ای نساخته‌اید.</p>
+        ) : (
+          <ul className="record-list">
+            {library.decks.map((deck) => {
+              const { total, due } = countDeckCards(library.cards, deck.id, now)
+              return (
+                <li className="panel record-panel" key={deck.id}>
+                  <h2><Link to={`/decks/${encodeURIComponent(deck.id)}`}><bdi>{deck.name}</bdi></Link></h2>
+                  <p className="helper-text">کل کارت‌ها: {formatCount.format(total)} · سررسیدشده: {formatCount.format(due)}</p>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </div>
     </>
   )
 }
@@ -85,7 +91,7 @@ export function MissingDeckPage() {
   return (
     <>
       <h1>مجموعه پیدا نشد</h1>
-      <Link to="/decks">بازگشت به مجموعه‌ها</Link>
+      <Link className="text-action" to="/decks">بازگشت به مجموعه‌ها</Link>
     </>
   )
 }
@@ -108,45 +114,53 @@ function DeckDetail({ deck, library, onChange }: LibraryPageProps & { deck: Deck
   return (
     <>
       <h1><bdi>{deck.name}</bdi></h1>
-      <div className="page-links">
-        <Link to="/decks">بازگشت به مجموعه‌ها</Link>
-        <Link to="study">رفتن به جلسهٔ مطالعه</Link>
-        {!editing && <button type="button" onClick={() => setEditing(true)}>تغییر نام مجموعه</button>}
-        <button type="button" onClick={removeDeck}>حذف مجموعه</button>
-      </div>
-      {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
-      {editing && (
-        <section className="panel library-section" aria-labelledby="rename-deck">
-          <h2 id="rename-deck">تغییر نام مجموعه</h2>
-          <DeckForm
-            initial={deck.name}
-            submitLabel="ذخیرهٔ نام"
-            onCancel={() => setEditing(false)}
-            onSave={(name) => {
-              const result = renameDeck(library, deck.id, name)
-              if (!result.library) return result.error
+      <div className="stack">
+        <div className="page-links">
+          <Link className="action-link" to="study">رفتن به جلسهٔ مطالعه</Link>
+          <Link className="text-action" to="/decks">بازگشت به مجموعه‌ها</Link>
+          {!editing && <button type="button" onClick={() => setEditing(true)}>تغییر نام مجموعه</button>}
+          <button type="button" className="danger-button" onClick={removeDeck}>حذف مجموعه</button>
+        </div>
+        {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
+        <div className="work-area">
+          <div className="stack">
+            {editing && (
+              <section className="panel" aria-labelledby="rename-deck">
+                <h2 id="rename-deck">تغییر نام مجموعه</h2>
+                <DeckForm
+                  initial={deck.name}
+                  submitLabel="ذخیرهٔ نام"
+                  onCancel={() => setEditing(false)}
+                  onSave={(name) => {
+                    const result = renameDeck(library, deck.id, name)
+                    if (!result.library) return result.error
 
-              const error = onChange(result.library)
-              if (!error) setEditing(false)
-              return error
-            }}
-          />
-        </section>
-      )}
-      <section className="panel library-section" aria-labelledby="new-card">
-        <h2 id="new-card">کارت جدید</h2>
-        <CardForm
-          submitLabel="افزودن کارت"
-          onSave={(fields) => {
-            const result = createCard(library, { ...fields, id: crypto.randomUUID(), deckId: deck.id }, Date.now())
-            return result.library ? onChange(result.library) : result.error
-          }}
-        />
-      </section>
-      <section className="library-section" aria-labelledby="deck-cards">
-        <h2 id="deck-cards">کارت‌های مجموعه</h2>
-        {cards.length ? <CardList cards={cards} library={library} onChange={onChange} /> : <p>این مجموعه هنوز کارتی ندارد.</p>}
-      </section>
+                    const error = onChange(result.library)
+                    if (!error) setEditing(false)
+                    return error
+                  }}
+                />
+              </section>
+            )}
+            <section className="panel" aria-labelledby="new-card">
+              <h2 id="new-card">کارت جدید</h2>
+              <CardForm
+                submitLabel="افزودن کارت"
+                onSave={(fields) => {
+                  const result = createCard(library, { ...fields, id: crypto.randomUUID(), deckId: deck.id }, Date.now())
+                  return result.library ? onChange(result.library) : result.error
+                }}
+              />
+            </section>
+          </div>
+          <section className="stack" aria-labelledby="deck-cards">
+            <h2 id="deck-cards">کارت‌های مجموعه</h2>
+            {cards.length
+              ? <CardList cards={cards} library={library} onChange={onChange} />
+              : <p className="empty-state" role="status">این مجموعه هنوز کارتی ندارد.</p>}
+          </section>
+        </div>
+      </div>
     </>
   )
 }
