@@ -7,8 +7,8 @@ const backupVersion = 1
 export type BackupIssue = LibraryIssue | 'invalid-json' | 'unknown-version' | 'unreadable'
 type BackupResult = { library: Library; issue?: never } | { library?: never; issue: BackupIssue }
 
-export function serializeBackup({ decks, cards }: Library): string {
-  return JSON.stringify({ schemaVersion: backupVersion, decks, cards }, null, 2)
+export function serializeBackup({ decks, cards, clozeSources }: Library): string {
+  return JSON.stringify({ schemaVersion: backupVersion, decks, cards, clozeSources }, null, 2)
 }
 
 export function parseBackup(raw: string): BackupResult {
@@ -19,7 +19,7 @@ export function parseBackup(raw: string): BackupResult {
     return { issue: 'invalid-json' }
   }
 
-  if (!isRecord(value) || !hasOnlyFields(value, ['schemaVersion', 'decks', 'cards'])) return { issue: 'shape' }
+  if (!isRecord(value) || !hasOnlyFields(value, ['schemaVersion', 'decks', 'cards', 'clozeSources'])) return { issue: 'shape' }
   if (value.schemaVersion !== backupVersion) return { issue: 'unknown-version' }
 
   const { library, issue } = readLibrary(value, 'strict')

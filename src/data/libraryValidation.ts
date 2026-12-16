@@ -1,5 +1,7 @@
-import type { Library } from '../domain/library'
-import type { Box, Card, Deck } from '../domain/models'
+import { clozeCardFields, parseCloze } from '../domain/cloze'
+import type { ClozeSource } from '../domain/cloze'
+import type { Library, LibraryCard } from '../domain/library'
+import type { Box, Deck } from '../domain/models'
 
 export type LibraryIssue =
   | 'shape'
@@ -9,6 +11,7 @@ export type LibraryIssue =
   | 'duplicate-deck-name'
   | 'duplicate-card-id'
   | 'orphan-card'
+  | 'cloze'
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -45,19 +48,71 @@ function readDeck(value: unknown, strict: boolean): Deck | undefined {
   return { id: value.id, name: value.name.trim() }
 }
 
-function readCard(value: unknown, strict: boolean): Card | undefined {
+function readCard(value: unknown, strict: boolean): LibraryCard | undefined {
   if (!isRecord(value)) return
-  if (strict && !hasOnlyFields(value, ['id', 'deckId', 'question', 'answer', 'box', 'dueAt'])) return
+  if (strict && !hasOnlyFields(value, ['id', 'deckId', 'question', 'answer', 'box', 'dueAt', 'clozeSourceId'])) return
 
-  const { id, deckId, question, answer, box, dueAt } = value
+  const { id, deckId, question, answer, box, dueAt, clozeSourceId } = value
   if (!isText(id) || !isText(deckId) || !isText(question) || !isText(answer) || !isBox(box) || !isTimestamp(dueAt)) return
 
-  return { id, deckId, question: question.trim(), answer: answer.trim(), box, dueAt }
+  if (clozeSourceId !== undefined && !isText(clozeSourceId)) return
+
+  return {
+    id, deckId, question: question.trim(), answer: answer.trim(), box, dueAt,
+    ...(clozeSourceId !== undefined && { clozeSourceId }),
+  }
+}
+
+function readClozeSource(value: unknown, deckIds: ReadonlySet<string>, cards: ReadonlyMap<string, LibraryCard>, strict: boolean): ClozeSource | undefined {
+  if (!isRecord(value) || (strict && !hasOnlyFields(value, ['id', 'deckId', 'text', 'cardIds']))) return
+
+  const { id, deckId, text } = value
+  const cardIds = asList(value.cardIds)
+  if (!isText(id) || !isText(deckId) || !deckIds.has(deckId) || !isText(text) || !cardIds?.every(isText)) return
+
+  const { parsed } = parseCloze(text)
+  if (!parsed || parsed.blanks.length !== cardIds.length || new Set(cardIds).size !== cardIds.length) return
+
+  for (const [index, cardId] of cardIds.entries()) {
+    const card = cards.get(cardId)
+    if (card?.clozeSourceId !== id || card.deckId !== deckId) return
+
+    const fields = clozeCardFields(parsed, index)
+    if (fields.question !== card.question || fields.answer !== card.answer) return
+  }
+
+  return { id, deckId, text, cardIds }
+}
+
+function readClozeSources(value: unknown, library: Library, deckIds: ReadonlySet<string>, strict: boolean) {
+  const raw = asList(value)
+  const cards = new Map(library.cards.map((card) => [card.id, card]))
+  const sources = new Map<string, ClozeSource>()
+  const linkedCards = new Set<string>()
+  let invalid = value !== undefined && !raw
+
+  for (const entry of raw ?? []) {
+    const source = readClozeSource(entry, deckIds, cards, strict)
+    if (!source || sources.has(source.id)) {
+      invalid = true
+      continue
+    }
+    sources.set(source.id, source)
+    for (const id of source.cardIds) linkedCards.add(id)
+  }
+
+  const healthyCards = library.cards.filter((card) => !card.clozeSourceId || linkedCards.has(card.id))
+  if (healthyCards.length !== library.cards.length) invalid = true
+
+  return {
+    library: { ...library, cards: healthyCards, ...(raw && { clozeSources: [...sources.values()] }) },
+    invalid,
+  }
 }
 
 export function readLibrary(value: Record<string, unknown>, mode: 'recover' | 'strict') {
   const decks: Deck[] = []
-  const cards: Card[] = []
+  const cards: LibraryCard[] = []
   const library: Library = { decks, cards }
   const rawDecks = asList(value.decks)
   const rawCards = asList(value.cards)
@@ -102,5 +157,7 @@ export function readLibrary(value: Record<string, unknown>, mode: 'recover' | 's
     }
   }
 
-  return { library, deckIds, issue }
+  const cloze = readClozeSources(value.clozeSources, library, deckIds, strict)
+  if (cloze.invalid) issue ??= 'cloze'
+  return { library: cloze.library, deckIds, issue }
 }

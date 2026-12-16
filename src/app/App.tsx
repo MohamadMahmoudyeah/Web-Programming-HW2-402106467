@@ -100,13 +100,13 @@ function AppRoutes() {
 
   function commitLibrary(library: Library): string | undefined {
     const current = latestState.current.snapshot
-    if (current.decks !== snapshot.decks || current.cards !== snapshot.cards) {
+    if (current.decks !== snapshot.decks || current.cards !== snapshot.cards || current.clozeSources !== snapshot.clozeSources) {
       return 'داده‌ها تغییر کرده‌اند. دوباره تلاش کنید.'
     }
 
-    const { decks, cards } = library
-    const { activeSession, result: completed } = reconcileStudy(library, current.activeSession, Date.now())
-    const error = commitSnapshot({ ...current, decks, cards, activeSession })
+    const { decks, cards, clozeSources } = library
+    const { activeSession, result: completed } = reconcileStudy(library, current.activeSession, Date.now(), current.cards)
+    const error = commitSnapshot({ ...current, decks, cards, clozeSources, activeSession })
     if (error) return error
 
     if (completed) {
@@ -117,8 +117,8 @@ function AppRoutes() {
     }
   }
 
-  function replaceLibrary({ decks, cards }: Library): string | undefined {
-    const error = commitSnapshot({ ...latestState.current.snapshot, decks, cards, activeSession: undefined })
+  function replaceLibrary({ decks, cards, clozeSources }: Library): string | undefined {
+    const error = commitSnapshot({ ...latestState.current.snapshot, decks, cards, clozeSources, activeSession: undefined })
     if (!error) setResult(undefined)
     return error
   }

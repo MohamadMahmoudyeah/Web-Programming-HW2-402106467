@@ -20,6 +20,7 @@ const errorMessages: Record<BackupIssue, string> = {
   'duplicate-deck-name': 'فایل نام مجموعهٔ تکراری دارد.',
   'duplicate-card-id': 'فایل شناسهٔ کارت تکراری دارد.',
   'orphan-card': 'یکی از کارت‌های فایل به مجموعه‌ای ناموجود ارجاع می‌دهد.',
+  cloze: 'متن یا ارتباط منبع Cloze با کارت‌های آن نامعتبر است.',
   unreadable: 'خواندن فایل ممکن نشد. دوباره فایل را انتخاب کنید.',
 }
 const count = new Intl.NumberFormat('fa-IR').format

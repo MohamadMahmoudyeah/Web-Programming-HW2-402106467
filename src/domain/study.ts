@@ -1,5 +1,5 @@
-import type { Library } from './library'
-import type { Card, Settings, StudySession } from './models'
+import type { Library, LibraryCard } from './library'
+import type { Settings, StudySession } from './models'
 import { getDueCards, gradeCard } from './scheduling'
 
 export type StudyMode = 'normal' | 'timed'
@@ -30,11 +30,11 @@ export function isDeadlineReached(deadline: number, now: number): boolean {
 export function isSameStudyTurn(previous: ActiveStudySession | undefined, next: ActiveStudySession | undefined): boolean {
   return previous !== undefined && next !== undefined
     && previous.mode === next.mode && previous.deckId === next.deckId
-    && previous.startedAt === next.startedAt && previous.currentIndex === next.currentIndex
+    && previous.startedAt === next.startedAt
     && previous.cardIds[previous.currentIndex] === next.cardIds[next.currentIndex]
 }
 
-export function getCurrentStudyCard(session: StudySession, cards: readonly Card[]): Card | undefined {
+export function getCurrentStudyCard(session: StudySession, cards: readonly LibraryCard[]): LibraryCard | undefined {
   const currentId = session.cardIds[session.currentIndex]
   return cards.find((card) => card.id === currentId && card.deckId === session.deckId)
 }
@@ -102,7 +102,8 @@ export function applyStudyAction(
   if (!expired && (action.type !== 'grade' || session.phase !== 'answer')) return
 
   const correct = !expired && action.type === 'grade' && action.correct
-  const nextCard = gradeCard(card, correct, unit, now)
+  const { box, dueAt } = gradeCard(card, correct, unit, now)
+  const nextCard = { ...card, box, dueAt }
   const nextCards = cards.map((entry) => entry.id === card.id ? nextCard : entry)
   const nextSession: ActiveStudySession = {
     ...session,
@@ -119,23 +120,30 @@ export function applyStudyAction(
   return { cards: nextCards, ...update }
 }
 
-export function reconcileStudy(library: Library, session: ActiveStudySession | undefined, now: number): StudyUpdate {
+export function reconcileStudy(
+  library: Library,
+  session: ActiveStudySession | undefined,
+  now: number,
+  previousCards?: readonly LibraryCard[],
+): StudyUpdate {
   if (!session || !library.decks.some(({ id }) => id === session.deckId)) {
     return { activeSession: undefined }
   }
 
-  const answered = session.cardIds.slice(0, session.currentIndex)
-  const pending = session.cardIds.slice(session.currentIndex)
   const validIds = new Set(library.cards.filter((card) => card.deckId === session.deckId).map(({ id }) => id))
+  const removedClozeIds = new Set(previousCards?.filter((card) => card.clozeSourceId && !validIds.has(card.id)).map(({ id }) => id))
+  const answered = session.cardIds.slice(0, session.currentIndex).filter((id) => !removedClozeIds.has(id))
+  const pending = session.cardIds.slice(session.currentIndex)
   const remaining = pending.filter((id) => validIds.has(id))
 
   if (!remaining.length) return finishStudy(session, now)
-  if (remaining.length === pending.length) return { activeSession: session }
+  if (remaining.length === pending.length && answered.length === session.currentIndex) return { activeSession: session }
 
   return {
     activeSession: {
       ...session,
       cardIds: [...answered, ...remaining],
+      currentIndex: answered.length,
       phase: remaining[0] === pending[0] ? session.phase : 'question',
     },
   }

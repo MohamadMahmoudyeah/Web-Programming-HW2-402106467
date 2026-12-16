@@ -1,14 +1,19 @@
 import type { Card, Deck } from './models'
 import { isDue } from './scheduling'
+import { deleteClozeCard } from './cloze'
+import type { ClozeSource } from './cloze'
+
+export type LibraryCard = Card & { clozeSourceId?: string }
 
 export type Library = {
   decks: Deck[]
-  cards: Card[]
+  cards: LibraryCard[]
+  clozeSources?: ClozeSource[]
 }
 
 export type CardFields = Pick<Card, 'question' | 'answer'>
 
-type LibraryResult = { library: Library; error?: never } | { error: string; library?: never }
+export type LibraryResult = { library: Library; error?: never } | { error: string; library?: never }
 
 const missingDeck = 'مجموعه پیدا نشد.'
 
@@ -43,6 +48,7 @@ export function deleteDeck(library: Library, id: string): Library {
   return {
     decks: library.decks.filter((deck) => deck.id !== id),
     cards: library.cards.filter((card) => card.deckId !== id),
+    ...(library.clozeSources && { clozeSources: library.clozeSources.filter((source) => source.deckId !== id) }),
   }
 }
 
@@ -72,7 +78,9 @@ export function createCard(
 }
 
 export function editCard(library: Library, id: string, input: CardFields): LibraryResult {
-  if (!library.cards.some((card) => card.id === id)) return { error: 'کارت پیدا نشد.' }
+  const card = library.cards.find((entry) => entry.id === id)
+  if (!card) return { error: 'کارت پیدا نشد.' }
+  if (card.clozeSourceId) return { error: 'برای ویرایش کارت Cloze، منبع آن را ویرایش کنید.' }
 
   const fields = normalizeCardFields(input)
   const error = cardFieldsError(fields)
@@ -83,6 +91,9 @@ export function editCard(library: Library, id: string, input: CardFields): Libra
 }
 
 export function deleteCard(library: Library, id: string): Library {
+  const sourceId = library.cards.find((card) => card.id === id)?.clozeSourceId
+  if (sourceId) return deleteClozeCard(library, sourceId, id)
+
   return { ...library, cards: library.cards.filter((card) => card.id !== id) }
 }
 

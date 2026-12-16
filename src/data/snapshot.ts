@@ -40,8 +40,9 @@ function readStudySession(
   const cardIds = asList(value.cardIds)
   if (!isText(deckId) || !deckIds.has(deckId) || !cardIds?.every(isText)) return
   if (!isNonnegativeInteger(correctCount) || !isNonnegativeInteger(wrongCount)) return
-  if (!isNonnegativeInteger(currentIndex) || currentIndex !== correctCount + wrongCount) return
-  if (currentIndex >= cardIds.length || !isNonnegativeInteger(changedBoxCount) || changedBoxCount > currentIndex) return
+  const answeredCount = correctCount + wrongCount
+  if (!isNonnegativeInteger(currentIndex) || !isNonnegativeInteger(answeredCount) || currentIndex > answeredCount) return
+  if (currentIndex >= cardIds.length || !isNonnegativeInteger(changedBoxCount) || changedBoxCount > answeredCount) return
   if (!isTimestamp(startedAt) || (phase !== 'question' && phase !== 'answer')) return
   if (new Set(cardIds).size !== cardIds.length) return
 

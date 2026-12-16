@@ -5,6 +5,7 @@ import { countDeckCards, createCard, createDeck, deleteDeck, renameDeck } from '
 import type { Library } from '../../domain/library'
 import type { Deck } from '../../domain/models'
 import { CardForm, CardList } from '../cards/CardViews'
+import ClozePanel from './ClozePanel'
 
 type LibraryPageProps = {
   library: Library
@@ -152,6 +153,7 @@ function DeckDetail({ deck, library, onChange }: LibraryPageProps & { deck: Deck
                 }}
               />
             </section>
+            <ClozePanel deckId={deck.id} library={library} onChange={onChange} />
           </div>
           <section className="stack" aria-labelledby="deck-cards">
             <h2 id="deck-cards">کارت‌های مجموعه</h2>

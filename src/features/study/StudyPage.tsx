@@ -77,6 +77,7 @@ function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, on
   const currentCard = activeSession && getCurrentStudyCard(activeSession, library.cards)
   const phase = activeSession?.deckId === deck.id ? activeSession.phase : undefined
   const cardId = currentCard?.id
+  const answeredCount = activeSession ? activeSession.correctCount + activeSession.wrongCount : 0
   const showResult = !activeSession && result?.deckId === deck.id
 
   useEffect(() => {
@@ -107,13 +108,13 @@ function DeckStudy({ deck, library, activeSession, result, onAction, onClaim, on
         <>
           <div className="study-meta">
             <p className="study-progress" aria-live="polite" aria-atomic="true">
-              <strong>کارت {count(activeSession.currentIndex + 1)} از {count(activeSession.cardIds.length)}</strong>
+              <strong>کارت {count(answeredCount + 1)} از {count(answeredCount + activeSession.cardIds.length - activeSession.currentIndex)}</strong>
               <span>درست: {count(activeSession.correctCount)}</span>
               <span>غلط: {count(activeSession.wrongCount)}</span>
             </p>
             {activeSession.mode === 'timed' && (
               <StudyClock
-                key={JSON.stringify([activeSession.startedAt, activeSession.currentIndex, currentCard.id])}
+                key={JSON.stringify([activeSession.startedAt, currentCard.id])}
                 session={activeSession}
                 onClaim={onClaim}
                 onExpire={onExpire}

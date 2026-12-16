@@ -2,8 +2,7 @@ import { useId, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { deleteCard, editCard } from '../../domain/library'
-import type { CardFields, Library } from '../../domain/library'
-import type { Card } from '../../domain/models'
+import type { CardFields, Library, LibraryCard } from '../../domain/library'
 
 export function CardForm({
   initial = { question: '', answer: '' },
@@ -68,7 +67,7 @@ function CardItem({
   onEdit,
   onDelete,
 }: {
-  card: Card
+  card: LibraryCard
   deckName?: string
   onEdit: (fields: CardFields) => string | undefined
   onDelete: () => string | undefined
@@ -95,9 +94,10 @@ function CardItem({
     <>
       <h3 className="card-text" dir="auto">{card.question}</h3>
       <p className="card-text" dir="auto">{card.answer}</p>
+      {card.clozeSourceId && <small>کارت Cloze</small>}
       {deckName && <p><Link className="text-action" to={`/decks/${encodeURIComponent(card.deckId)}`}><bdi>{deckName}</bdi></Link></p>}
       <div className="page-links">
-        <button type="button" onClick={() => setEditing(true)}>ویرایش کارت</button>
+        {!card.clozeSourceId && <button type="button" onClick={() => setEditing(true)}>ویرایش کارت</button>}
         <button type="button" className="danger-button" onClick={() => setDeleteError(onDelete())}>حذف کارت</button>
       </div>
       {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
@@ -111,7 +111,7 @@ export function CardList({
   onChange,
   showDeck = false,
 }: {
-  cards: Card[]
+  cards: LibraryCard[]
   library: Library
   onChange: (library: Library) => string | undefined
   showDeck?: boolean
