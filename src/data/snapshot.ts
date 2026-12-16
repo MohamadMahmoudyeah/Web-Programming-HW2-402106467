@@ -1,6 +1,7 @@
 import type { Library } from '../domain/library'
-import type { Box, Card, Deck, Settings, StudySession } from '../domain/models'
+import type { Card, Settings, StudySession } from '../domain/models'
 import type { ActiveStudySession } from '../domain/study'
+import { asList, isNonnegativeInteger, isRecord, isText, isTimestamp, readLibrary } from './libraryValidation'
 
 export const snapshotKey = 'leitner:v1'
 const schemaVersion = 1
@@ -19,46 +20,6 @@ const browserStorage: StorageAccess = () => window.localStorage
 
 function emptySnapshot(): Snapshot {
   return { schemaVersion, decks: [], cards: [], settings: { intervalUnit: 'days' } }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function asList(value: unknown): unknown[] | undefined {
-  return Array.isArray(value) ? value : undefined
-}
-
-function isText(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().length > 0
-}
-
-function isBox(value: unknown): value is Box {
-  return value === 1 || value === 2 || value === 3 || value === 4 || value === 5
-}
-
-function isNonnegativeInteger(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-}
-
-function isTimestamp(value: unknown): value is number {
-  return isNonnegativeInteger(value) && value <= 8.64e15
-}
-
-function readDeck(value: unknown): Deck | undefined {
-  if (!isRecord(value) || !isText(value.id) || !isText(value.name)) return
-
-  return { id: value.id, name: value.name.trim() }
-}
-
-function readCard(value: unknown): Card | undefined {
-  if (!isRecord(value)) return
-
-  const { id, deckId, question, answer, box, dueAt } = value
-  if (!isText(id) || !isText(deckId) || !isText(question) || !isText(answer) || !isBox(box)) return
-  if (!isTimestamp(dueAt)) return
-
-  return { id, deckId, question: question.trim(), answer: answer.trim(), box, dueAt }
 }
 
 function readSettings(value: unknown): Settings | undefined {
@@ -102,46 +63,18 @@ function readStudySession(
 }
 
 function recoverSnapshot(value: unknown): LoadResult {
-  const snapshot = emptySnapshot()
   if (!isRecord(value) || value.schemaVersion !== schemaVersion) {
-    return { snapshot, issue: 'unknown-version' }
+    return { snapshot: emptySnapshot(), issue: 'unknown-version' }
   }
 
-  const rawDecks = asList(value.decks)
-  const rawCards = asList(value.cards)
+  const { library, deckIds, issue } = readLibrary(value, 'recover')
   const settings = readSettings(value.settings)
-  const deckIds = new Set<string>()
-  const deckNames = new Set<string>()
-  const cardIds = new Set<string>()
-
-  for (const entry of rawDecks ?? []) {
-    const deck = readDeck(entry)
-    if (!deck) continue
-
-    const name = deck.name.toLowerCase()
-    if (deckIds.has(deck.id) || deckNames.has(name)) continue
-
-    deckIds.add(deck.id)
-    deckNames.add(name)
-    snapshot.decks.push(deck)
-  }
-
-  for (const entry of rawCards ?? []) {
-    const card = readCard(entry)
-    if (!card || cardIds.has(card.id) || !deckIds.has(card.deckId)) continue
-
-    cardIds.add(card.id)
-    snapshot.cards.push(card)
-  }
-
+  const snapshot: Snapshot = { ...emptySnapshot(), ...library }
   if (settings) snapshot.settings = settings
-  const activeSession = readStudySession(value.activeSession, deckIds, snapshot.cards)
+  const activeSession = readStudySession(value.activeSession, deckIds, library.cards)
   if (activeSession) snapshot.activeSession = activeSession
 
-  const partial = rawDecks?.length !== snapshot.decks.length
-    || rawCards?.length !== snapshot.cards.length
-    || !settings
-    || (value.activeSession !== undefined && !activeSession)
+  const partial = issue || !settings || (value.activeSession !== undefined && !activeSession)
   return partial ? { snapshot, issue: 'partial' } : { snapshot }
 }
 

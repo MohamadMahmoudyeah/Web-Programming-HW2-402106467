@@ -107,6 +107,12 @@ function AppRoutes() {
     }
   }
 
+  function replaceLibrary({ decks, cards }: Library): string | undefined {
+    const error = commitSnapshot({ ...latestState.current.snapshot, decks, cards, activeSession: undefined })
+    if (!error) setResult(undefined)
+    return error
+  }
+
   const onStudyAction = useCallback((action: StudyAction): string | undefined => {
     const current = latestState.current.snapshot
     if (action.type !== 'start' && action.session !== current.activeSession) return
@@ -171,6 +177,9 @@ function AppRoutes() {
             <SettingsPage
               settings={snapshot.settings}
               onChange={(settings) => commitSnapshot({ ...latestState.current.snapshot, settings })}
+              library={snapshot}
+              hasActiveSession={snapshot.activeSession !== undefined}
+              onReplace={replaceLibrary}
             />
           }
         />

@@ -71,7 +71,7 @@ export function DecksPage({ library, onChange }: LibraryPageProps) {
           const { total, due } = countDeckCards(library.cards, deck.id, now)
           return (
             <li className="panel" key={deck.id}>
-              <h2><Link to={`/decks/${deck.id}`}><bdi>{deck.name}</bdi></Link></h2>
+              <h2><Link to={`/decks/${encodeURIComponent(deck.id)}`}><bdi>{deck.name}</bdi></Link></h2>
               <p>کل کارت‌ها: {formatCount.format(total)} · سررسیدشده: {formatCount.format(due)}</p>
             </li>
           )

@@ -82,7 +82,7 @@ function CardItem({
     <>
       <h3 className="card-text" dir="auto">{card.question}</h3>
       <p className="card-text" dir="auto">{card.answer}</p>
-      {deckName && <p><Link to={`/decks/${card.deckId}`}><bdi>{deckName}</bdi></Link></p>}
+      {deckName && <p><Link to={`/decks/${encodeURIComponent(card.deckId)}`}><bdi>{deckName}</bdi></Link></p>}
       <div className="page-links">
         <button type="button" onClick={() => setEditing(true)}>ویرایش کارت</button>
         <button type="button" onClick={() => setDeleteError(onDelete())}>حذف کارت</button>

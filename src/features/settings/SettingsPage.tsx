@@ -1,12 +1,20 @@
 import { useState } from 'react'
+import type { Library } from '../../domain/library'
 import type { Settings } from '../../domain/models'
+import BackupPanel from './BackupPanel'
 
 export default function SettingsPage({
   settings,
   onChange,
+  library,
+  hasActiveSession,
+  onReplace,
 }: {
   settings: Settings
   onChange: (settings: Settings) => string | undefined
+  library: Library
+  hasActiveSession: boolean
+  onReplace: (library: Library) => string | undefined
 }) {
   const [error, setError] = useState<string>()
 
@@ -44,6 +52,7 @@ export default function SettingsPage({
         <small>واحد انتخابی هنگام ثبت پاسخ‌های بعدی اعمال می‌شود.</small>
         {error && <p className="form-error" role="alert">{error}</p>}
       </fieldset>
+      <BackupPanel library={library} hasActiveSession={hasActiveSession} onReplace={onReplace} />
     </>
   )
 }
