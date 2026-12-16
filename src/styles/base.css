@@ -159,6 +159,15 @@ button.action-link {
   resize: vertical;
 }
 
+.editor-form .unit-option {
+  display: flex;
+  align-items: center;
+}
+
+.unit-option input {
+  accent-color: var(--color-link);
+}
+
 .form-error {
   margin: 0;
   color: #9b2626;

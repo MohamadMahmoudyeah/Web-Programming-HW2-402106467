@@ -1,4 +1,5 @@
 import type { Card, Deck } from './models'
+import { isDue } from './scheduling'
 
 export type Library = {
   decks: Deck[]
@@ -92,7 +93,7 @@ export function countDeckCards(cards: Card[], deckId: string, now: number) {
   for (const card of cards) {
     if (card.deckId === deckId) {
       total += 1
-      if (card.dueAt <= now) due += 1
+      if (isDue(card, now)) due += 1
     }
   }
 

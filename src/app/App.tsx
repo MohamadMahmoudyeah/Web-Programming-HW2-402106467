@@ -10,9 +10,10 @@ import {
   useParams,
 } from 'react-router-dom'
 import { loadSnapshot, saveSnapshot } from '../data/snapshot'
-import type { LoadIssue } from '../data/snapshot'
+import type { LoadIssue, Snapshot } from '../data/snapshot'
 import type { Library } from '../domain/library'
 import { AllCardsPage, DeckCardsPage, DecksPage, MissingDeckPage } from '../features/decks/DeckPages'
+import SettingsPage from '../features/settings/SettingsPage'
 
 const storageMessages: Record<LoadIssue, string> = {
   'invalid-json': 'دادهٔ ذخیره‌شده ناقص یا خراب است. برنامه با فهرست خالی باز شد.',
@@ -71,16 +72,19 @@ function NotFoundPage() {
 export default function App() {
   const [{ snapshot, issue }, setState] = useState(loadSnapshot)
 
-  function commitLibrary({ decks, cards }: Library): string | undefined {
+  function commitSnapshot(next: Snapshot): string | undefined {
     if (issue === 'unavailable') {
       return 'تغییر ذخیره نشد. پس از رفع مشکل دسترسی، صفحه را دوباره بارگذاری کنید.'
     }
 
-    const next = { ...snapshot, decks, cards }
     if (!saveSnapshot(next)) {
       return 'تغییر ذخیره نشد. داده‌های قبلی حفظ شدند. دوباره تلاش کنید.'
     }
     setState({ snapshot: next })
+  }
+
+  function commitLibrary({ decks, cards }: Library): string | undefined {
+    return commitSnapshot({ ...snapshot, decks, cards })
   }
 
   return (
@@ -95,10 +99,10 @@ export default function App() {
           <Route
             path="settings"
             element={
-              <>
-                <h1>تنظیمات</h1>
-                <p>واحد فاصلهٔ مرور: {snapshot.settings.intervalUnit === 'minutes' ? 'دقیقه' : 'روز'}</p>
-              </>
+              <SettingsPage
+                settings={snapshot.settings}
+                onChange={(settings) => commitSnapshot({ ...snapshot, settings })}
+              />
             }
           />
           <Route path="*" element={<NotFoundPage />} />
