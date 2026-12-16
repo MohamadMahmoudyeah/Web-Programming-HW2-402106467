@@ -29,7 +29,7 @@ a {
   text-underline-offset: 0.2em;
 }
 
-a:focus-visible {
+:is(a, button, input, textarea):focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 3px;
 }
@@ -109,4 +109,70 @@ h1 {
 
 .action-link:hover {
   text-decoration: underline;
+}
+
+.library-section,
+.record-list {
+  margin-block-start: var(--space-3);
+}
+
+.record-list {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.editor-form,
+.editor-form label {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.editor-form {
+  gap: var(--space-2);
+}
+
+.editor-form :is(input, textarea),
+button {
+  min-inline-size: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  font: inherit;
+  color: inherit;
+  background-color: var(--color-surface);
+}
+
+button {
+  min-block-size: 2.75rem;
+  cursor: pointer;
+}
+
+button.action-link {
+  border-color: var(--color-link);
+  background-color: var(--color-link);
+  color: var(--color-surface);
+}
+
+.editor-form textarea {
+  resize: vertical;
+}
+
+.form-error {
+  margin: 0;
+  color: #9b2626;
+}
+
+.panel {
+  overflow-wrap: anywhere;
+}
+
+.record-list h3 {
+  margin: 0;
+}
+
+.card-text {
+  white-space: pre-wrap;
+  text-align: start;
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import {
   HashRouter,
   Link,
@@ -6,7 +7,10 @@ import {
   Outlet,
   Route,
   Routes,
+  useParams,
 } from 'react-router-dom'
+import type { Library } from '../domain/library'
+import { AllCardsPage, DeckCardsPage, DecksPage, MissingDeckPage } from '../features/decks/DeckPages'
 
 function Layout() {
   return (
@@ -28,31 +32,10 @@ function Layout() {
   )
 }
 
-function DecksPage() {
-  return (
-    <>
-      <h1>مجموعه‌ها</h1>
-      <section className="panel" aria-labelledby="example-deck">
-        <h2 id="example-deck">مجموعهٔ نمونه</h2>
-        <Link className="action-link" to="/decks/example">دیدن کارت‌های مجموعه</Link>
-      </section>
-    </>
-  )
-}
+function StudyPage({ decks }: Pick<Library, 'decks'>) {
+  const { deckId } = useParams()
+  if (!decks.some(({ id }) => id === deckId)) return <MissingDeckPage />
 
-function DeckCardsPage() {
-  return (
-    <>
-      <h1>کارت‌های مجموعه</h1>
-      <div className="page-links">
-        <Link className="action-link" to="study">رفتن به جلسهٔ مطالعه</Link>
-        <Link to="/decks">بازگشت به مجموعه‌ها</Link>
-      </div>
-    </>
-  )
-}
-
-function StudyPage() {
   return (
     <>
       <h1>جلسهٔ مطالعه</h1>
@@ -71,15 +54,17 @@ function NotFoundPage() {
 }
 
 export default function App() {
+  const [library, setLibrary] = useState<Library>({ decks: [], cards: [] })
+
   return (
     <HashRouter>
       <Routes>
         <Route element={<Layout />}>
           <Route index element={<Navigate replace to="/decks" />} />
-          <Route path="decks" element={<DecksPage />} />
-          <Route path="decks/:deckId" element={<DeckCardsPage />} />
-          <Route path="decks/:deckId/study" element={<StudyPage />} />
-          <Route path="cards" element={<h1>همهٔ کارت‌ها</h1>} />
+          <Route path="decks" element={<DecksPage library={library} onChange={setLibrary} />} />
+          <Route path="decks/:deckId" element={<DeckCardsPage library={library} onChange={setLibrary} />} />
+          <Route path="decks/:deckId/study" element={<StudyPage decks={library.decks} />} />
+          <Route path="cards" element={<AllCardsPage library={library} onChange={setLibrary} />} />
           <Route path="settings" element={<h1>تنظیمات</h1>} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

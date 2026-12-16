@@ -1,0 +1,169 @@
+import { useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { countDeckCards, createCard, createDeck, deleteDeck, renameDeck } from '../../domain/library'
+import type { Library } from '../../domain/library'
+import type { Deck } from '../../domain/models'
+import { CardForm, CardList } from '../cards/CardViews'
+
+type LibraryPageProps = {
+  library: Library
+  onChange: (library: Library) => void
+}
+
+const formatCount = new Intl.NumberFormat('fa-IR')
+
+function DeckForm({
+  initial = '',
+  submitLabel,
+  onSave,
+  onCancel,
+}: {
+  initial?: string
+  submitLabel: string
+  onSave: (name: string) => string | undefined
+  onCancel?: () => void
+}) {
+  const [name, setName] = useState(initial)
+  const [error, setError] = useState<string>()
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const message = onSave(name)
+    setError(message)
+    if (!message) setName('')
+  }
+
+  return (
+    <form className="editor-form" onSubmit={submit}>
+      <label>
+        نام مجموعه
+        <input dir="auto" value={name} onChange={(event) => setName(event.target.value)} />
+      </label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="page-links">
+        <button type="submit" className="action-link">{submitLabel}</button>
+        {onCancel && <button type="button" onClick={onCancel}>لغو</button>}
+      </div>
+    </form>
+  )
+}
+
+export function DecksPage({ library, onChange }: LibraryPageProps) {
+  const [now] = useState(Date.now)
+
+  return (
+    <>
+      <h1>مجموعه‌ها</h1>
+      <section className="panel" aria-labelledby="new-deck">
+        <h2 id="new-deck">مجموعهٔ جدید</h2>
+        <DeckForm
+          submitLabel="ساخت مجموعه"
+          onSave={(name) => {
+            const result = createDeck(library, crypto.randomUUID(), name)
+            if (result.library) onChange(result.library)
+            return result.error
+          }}
+        />
+      </section>
+      {library.decks.length === 0 && <p>هنوز مجموعه‌ای نساخته‌اید.</p>}
+      <ul className="record-list">
+        {library.decks.map((deck) => {
+          const { total, due } = countDeckCards(library.cards, deck.id, now)
+          return (
+            <li className="panel" key={deck.id}>
+              <h2><Link to={`/decks/${deck.id}`}><bdi>{deck.name}</bdi></Link></h2>
+              <p>کل کارت‌ها: {formatCount.format(total)} · سررسیدشده: {formatCount.format(due)}</p>
+            </li>
+          )
+        })}
+      </ul>
+    </>
+  )
+}
+
+export function MissingDeckPage() {
+  return (
+    <>
+      <h1>مجموعه پیدا نشد</h1>
+      <Link to="/decks">بازگشت به مجموعه‌ها</Link>
+    </>
+  )
+}
+
+function DeckDetail({ deck, library, onChange }: LibraryPageProps & { deck: Deck }) {
+  const [editing, setEditing] = useState(false)
+  const navigate = useNavigate()
+  const cards = library.cards.filter((card) => card.deckId === deck.id)
+
+  function removeDeck() {
+    if (window.confirm(`مجموعهٔ «${deck.name}» و همهٔ کارت‌هایش حذف شوند؟`)) {
+      onChange(deleteDeck(library, deck.id))
+      navigate('/decks', { replace: true })
+    }
+  }
+
+  return (
+    <>
+      <h1><bdi>{deck.name}</bdi></h1>
+      <div className="page-links">
+        <Link to="/decks">بازگشت به مجموعه‌ها</Link>
+        <Link to="study">رفتن به جلسهٔ مطالعه</Link>
+        {!editing && <button type="button" onClick={() => setEditing(true)}>تغییر نام مجموعه</button>}
+        <button type="button" onClick={removeDeck}>حذف مجموعه</button>
+      </div>
+      {editing && (
+        <section className="panel library-section" aria-labelledby="rename-deck">
+          <h2 id="rename-deck">تغییر نام مجموعه</h2>
+          <DeckForm
+            initial={deck.name}
+            submitLabel="ذخیرهٔ نام"
+            onCancel={() => setEditing(false)}
+            onSave={(name) => {
+              const result = renameDeck(library, deck.id, name)
+              if (result.library) {
+                onChange(result.library)
+                setEditing(false)
+              }
+              return result.error
+            }}
+          />
+        </section>
+      )}
+      <section className="panel library-section" aria-labelledby="new-card">
+        <h2 id="new-card">کارت جدید</h2>
+        <CardForm
+          submitLabel="افزودن کارت"
+          onSave={(fields) => {
+            const result = createCard(library, { ...fields, id: crypto.randomUUID(), deckId: deck.id }, Date.now())
+            if (result.library) onChange(result.library)
+            return result.error
+          }}
+        />
+      </section>
+      <section className="library-section" aria-labelledby="deck-cards">
+        <h2 id="deck-cards">کارت‌های مجموعه</h2>
+        {cards.length ? <CardList cards={cards} library={library} onChange={onChange} /> : <p>این مجموعه هنوز کارتی ندارد.</p>}
+      </section>
+    </>
+  )
+}
+
+export function DeckCardsPage({ library, onChange }: LibraryPageProps) {
+  const { deckId } = useParams()
+  const deck = library.decks.find(({ id }) => id === deckId)
+  if (!deck) return <MissingDeckPage />
+
+  return <DeckDetail key={deck.id} deck={deck} library={library} onChange={onChange} />
+}
+
+export function AllCardsPage({ library, onChange }: LibraryPageProps) {
+  return (
+    <>
+      <h1>همهٔ کارت‌ها</h1>
+      {library.cards.length
+        ? <CardList cards={library.cards} library={library} onChange={onChange} showDeck />
+        : <p>هنوز کارتی نساخته‌اید.</p>}
+    </>
+  )
+}
