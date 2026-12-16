@@ -118,6 +118,7 @@ function DeckDetail({ deck, library, onChange }: LibraryPageProps & { deck: Deck
       <div className="stack">
         <div className="page-links">
           <Link className="action-link" to="study">رفتن به جلسهٔ مطالعه</Link>
+          <Link className="text-action" to="quiz">شروع آزمون نوشتاری</Link>
           <Link className="text-action" to="/decks">بازگشت به مجموعه‌ها</Link>
           {!editing && <button type="button" onClick={() => setEditing(true)}>تغییر نام مجموعه</button>}
           <button type="button" className="danger-button" onClick={removeDeck}>حذف مجموعه</button>

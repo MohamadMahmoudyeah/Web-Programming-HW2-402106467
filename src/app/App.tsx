@@ -18,6 +18,7 @@ import { applyStudyHistory, getStudyHistoryDirection, recordStudyGrade } from '.
 import type { StudyHistoryAction, StudyHistoryEntry } from '../domain/studyHistory'
 import AllCardsPage from '../features/cards/AllCardsPage'
 import { DeckCardsPage, DecksPage } from '../features/decks/DeckPages'
+import QuizPage from '../features/quiz/QuizPage'
 import SettingsPage from '../features/settings/SettingsPage'
 import StudyPage from '../features/study/StudyPage'
 import { createTimedTurn } from '../features/study/studyTimer'
@@ -185,6 +186,7 @@ function AppRoutes() {
         <Route index element={<Navigate replace to="/decks" />} />
         <Route path="decks" element={<DecksPage library={snapshot} onChange={commitLibrary} />} />
         <Route path="decks/:deckId" element={<DeckCardsPage library={snapshot} onChange={commitLibrary} />} />
+        <Route path="decks/:deckId/quiz" element={<QuizPage library={snapshot} />} />
         <Route
           path="decks/:deckId/study"
           element={
