@@ -34,11 +34,11 @@ function compareIds(first: string, second: string): number {
   return 0
 }
 
-export function getNextDueAt(cards: readonly Card[], deckId: string, now: number): number | undefined {
+export function getNextDueAt(cards: readonly Card[], deckId: string | undefined, now: number): number | undefined {
   let nextDueAt: number | undefined
 
   for (const card of cards) {
-    if (card.deckId !== deckId || isDue(card, now)) continue
+    if ((deckId !== undefined && card.deckId !== deckId) || isDue(card, now)) continue
 
     if (nextDueAt === undefined || card.dueAt < nextDueAt) nextDueAt = card.dueAt
   }

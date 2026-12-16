@@ -29,7 +29,7 @@ a {
   text-underline-offset: 0.2em;
 }
 
-:is(a, button, input, textarea):focus-visible {
+:is(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--color-link);
   outline-offset: 3px;
 }
@@ -133,7 +133,7 @@ h1 {
   gap: var(--space-2);
 }
 
-.editor-form :is(input, textarea),
+.editor-form :is(input, select, textarea),
 button {
   min-inline-size: 0;
   padding: var(--space-1) var(--space-2);
@@ -142,6 +142,11 @@ button {
   font: inherit;
   color: inherit;
   background-color: var(--color-surface);
+}
+
+.editor-form button:disabled {
+  cursor: default;
+  opacity: 0.65;
 }
 
 button {

@@ -158,14 +158,3 @@ export function DeckCardsPage({ library, onChange }: LibraryPageProps) {
 
   return <DeckDetail key={deck.id} deck={deck} library={library} onChange={onChange} />
 }
-
-export function AllCardsPage({ library, onChange }: LibraryPageProps) {
-  return (
-    <>
-      <h1>همهٔ کارت‌ها</h1>
-      {library.cards.length
-        ? <CardList cards={library.cards} library={library} onChange={onChange} showDeck />
-        : <p>هنوز کارتی نساخته‌اید.</p>}
-    </>
-  )
-}
